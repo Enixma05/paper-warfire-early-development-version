@@ -3,6 +3,7 @@ Coordinates global game states (MENU, PLAYING, PAUSE, VICTORY, DEFEAT)
 and in-game WEGO turn sub-states (PLANNING, WAR_EXECUTION, SUMMARY).
 """
 
+import random
 from typing import Dict, Any, Optional, Tuple, List
 import pygame
 
@@ -11,7 +12,7 @@ from src.core.constants import (
     COLOR_BG, COLOR_GRID, COLOR_PLAYER, COLOR_ENEMY, COLOR_ACCENT,
     COLOR_TEXT, COLOR_TEXT_DIM, COLOR_PANEL_BG, COLOR_PANEL_BORDER,
     COLOR_FOG_UNEXPLORED, COLOR_FOG_EXPLORED,
-    COLOR_TERRAIN_PLAINS, COLOR_TERRAIN_FOREST, COLOR_TERRAIN_MOUNTAIN, COLOR_TERRAIN_WATER,
+    COLOR_TERRAIN_PLAINS, COLOR_TERRAIN_WATER,
     GRID_COLS, GRID_ROWS, TILE_SIZE, GRID_OFFSET_X, GRID_OFFSET_Y
 )
 from src.game.config import UnitType, TerrainType, GameRules, EconomyConfig, DEFAULT_UPGRADES
@@ -37,59 +38,68 @@ class MatchSession:
 
         self.current_turn = 1
         self.turn_substate = TurnSubState.PLANNING
+        self.planning_timer = self.rules.planning_turn_time_limit  # Countdown timer for planning phase (BUG-012)
         self.war_execution_timer = 0.0
         self.war_result: Optional[WarPhaseResult] = None
         self.match_log: List[str] = []
 
-        # Setup standard initial armies
-        self._spawn_initial_squads()
+        # Setup standard initial armies (randomized within left/right border zones)
+        rng = random.Random(seed) if seed is not None else random.Random()
+        self._spawn_initial_squads(rng)
         # Initial vision update
         self.player_fow.update_visibility(self.battlefield.units)
         self.enemy_fow.update_visibility(self.battlefield.units)
 
-    def _spawn_initial_squads(self) -> None:
-        """Deploys standard squads on opposite sides of the battlefield."""
-        # Player squad (Left side, Cols 1-3)
-        player_roster = [
-            (UnitType.PISTOL, 1, 3),
-            (UnitType.MACHINE_GUN, 1, 6),
-            (UnitType.TANK, 1, 9),
-            (UnitType.SNIPER, 1, 13),
-            (UnitType.MORTAR, 2, 5),
-            (UnitType.ARTILLERY, 2, 11),
+    def _spawn_initial_squads(self, rng: Optional[random.Random] = None) -> None:
+        """Deploys player & enemy squads at randomized positions near the left/right borders.
+        - Player squad: strictly inside West border zone (Cols 0-3).
+        - Enemy squad: strictly inside East border zone (Cols 20-23).
+        Larger-footprint units are placed first to guarantee zero overlap.
+        """
+        rng = rng or random.Random()
+
+        # Ensure spawn zone tiles are passable Plains
+        for x in range(4):
+            for y in range(GRID_ROWS):
+                self.battlefield.grid[x][y].terrain_type = TerrainType.PLAINS
+        for x in range(GRID_COLS - 4, GRID_COLS):
+            for y in range(GRID_ROWS):
+                self.battlefield.grid[x][y].terrain_type = TerrainType.PLAINS
+
+        # Place largest-footprint units first (2x2 -> 1x2 -> 1x1) so all 6 fit cleanly
+        squad_types = [
+            UnitType.TANK,
+            UnitType.ARTILLERY,
+            UnitType.MORTAR,
+            UnitType.PISTOL,
+            UnitType.MACHINE_GUN,
+            UnitType.SNIPER,
         ]
-        for idx, (utype, qx, qy) in enumerate(player_roster):
-            # Find closest passable tile in player zone
-            placed = False
-            for dx in range(3):
-                for dy in range(4):
-                    tx, ty = qx + dx, min(GRID_ROWS - 1, max(0, qy + dy - 2))
-                    u = PlayerUnit(f"P_{utype.value}_{idx+1}", utype, tx, ty)
-                    if self.battlefield.place_unit(u, tx, ty):
-                        placed = True
-                        break
-                if placed:
+
+        # Player squad (Left border zone: columns 0..3)
+        for idx, utype in enumerate(squad_types):
+            u = PlayerUnit(f"P_{utype.value}_{idx+1}", utype, 0, 0)
+            candidates = [
+                (x, y)
+                for x in range(0, 4 - u.width + 1)
+                for y in range(0, GRID_ROWS - u.height + 1)
+            ]
+            rng.shuffle(candidates)
+            for tx, ty in candidates:
+                if self.battlefield.place_unit(u, tx, ty):
                     break
 
-        # Enemy squad (Right side, Cols 20-22)
-        enemy_roster = [
-            (UnitType.PISTOL, 21, 3),
-            (UnitType.MACHINE_GUN, 21, 6),
-            (UnitType.TANK, 20, 9),
-            (UnitType.SNIPER, 21, 13),
-            (UnitType.MORTAR, 22, 5),
-            (UnitType.ARTILLERY, 21, 11),
-        ]
-        for idx, (utype, qx, qy) in enumerate(enemy_roster):
-            placed = False
-            for dx in range(3):
-                for dy in range(4):
-                    tx, ty = min(GRID_COLS - 1, qx + dx), min(GRID_ROWS - 1, max(0, qy + dy - 2))
-                    u = EnemyUnit(f"E_{utype.value}_{idx+1}", utype, tx, ty)
-                    if self.battlefield.place_unit(u, tx, ty):
-                        placed = True
-                        break
-                if placed:
+        # Enemy squad (Right border zone: columns 20..23)
+        for idx, utype in enumerate(squad_types):
+            u = EnemyUnit(f"E_{utype.value}_{idx+1}", utype, GRID_COLS - 1, 0)
+            candidates = [
+                (x, y)
+                for x in range(GRID_COLS - 4, GRID_COLS - u.width + 1)
+                for y in range(0, GRID_ROWS - u.height + 1)
+            ]
+            rng.shuffle(candidates)
+            for tx, ty in candidates:
+                if self.battlefield.place_unit(u, tx, ty):
                     break
 
     def start_war_phase(self) -> None:
@@ -117,6 +127,8 @@ class MatchSession:
     def end_war_phase(self) -> None:
         """Transitions from WAR_EXECUTION to SUMMARY."""
         self.turn_substate = TurnSubState.SUMMARY
+        if self.player_ctrl.selected_unit and not self.player_ctrl.selected_unit.is_alive:
+            self.player_ctrl.deselect()
         # Award base income + kills + recon
         turn_income = self.econ.base_turn_income
         kill_income = self.war_result.coins_earned_from_kills if self.war_result else 0
@@ -128,6 +140,7 @@ class MatchSession:
         """Advances turn counter and resets to PLANNING substate."""
         self.current_turn += 1
         self.turn_substate = TurnSubState.PLANNING
+        self.planning_timer = self.rules.planning_turn_time_limit  # Reset countdown timer (BUG-012)
         self.war_result = None
         self.player_ctrl.deselect()
         self.player_fow.clear_temporary_reveals()
@@ -174,7 +187,14 @@ class GameStateManager:
 
     def update(self, dt: float) -> None:
         if self.state == GameState.PLAYING and self.session:
-            if self.session.turn_substate == TurnSubState.WAR_EXECUTION:
+            # Planning phase countdown timer (BUG-012)
+            if self.session.turn_substate == TurnSubState.PLANNING:
+                self.session.planning_timer -= dt
+                if self.session.planning_timer <= 0.0:
+                    self.session.planning_timer = 0.0
+                    self.session.start_war_phase()
+
+            elif self.session.turn_substate == TurnSubState.WAR_EXECUTION:
                 self.session.war_execution_timer -= dt
                 if self.session.war_execution_timer <= 0.0:
                     self.session.end_war_phase()

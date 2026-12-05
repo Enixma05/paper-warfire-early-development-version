@@ -69,23 +69,33 @@ def test_simultaneous_combat_and_aoe_falloff():
     # Edge receives 50% falloff = 15
     assert enemy_edge.current_hp == hp_edge_before - 15
 
-def test_terrain_defense_mitigation():
+def test_terrain_water_impassable_and_armor_mitigation():
     bf = Battlefield(cols=24, rows=16, seed=42)
     fow = FogOfWarManager(cols=24, rows=16, team=Team.PLAYER)
     resolver = BattleResolver(bf)
 
-    # Forest tile at (5, 5) provides 20% cover (0.8x)
-    bf.grid[5][5].terrain_type = TerrainType.FOREST
+    # Clear area to plains
+    for x in range(1, 8):
+        for y in range(1, 8):
+            bf.grid[x][y].terrain_type = TerrainType.PLAINS
 
+    # Water tile at (3, 5) must be impassable
+    bf.grid[3][5].terrain_type = TerrainType.WATER
+    pistol = BaseUnit("p_test", UnitType.PISTOL, Team.PLAYER, 2, 5)
+    assert bf.place_unit(pistol, 3, 5) is False
+    assert bf.place_unit(pistol, 2, 5) is True
+    assert (3, 5) not in bf.get_reachable_tiles(pistol)
+
+    # Sniper (60 dmg) vs Enemy Tank (10% armor mitigation -> 54 dmg) on Plains
     sniper = BaseUnit("s1", UnitType.SNIPER, Team.PLAYER, 1, 5)
-    enemy_in_forest = BaseUnit("e_forest", UnitType.PISTOL, Team.ENEMY, 5, 5)
+    enemy_tank = BaseUnit("e_tank", UnitType.TANK, Team.ENEMY, 5, 5)
     bf.place_unit(sniper, 1, 5)
-    bf.place_unit(enemy_in_forest, 5, 5)
+    bf.place_unit(enemy_tank, 5, 5)
 
     sniper.assign_command(Command("s1", CommandType.ATTACK, (5, 5)))
-    hp_before = enemy_in_forest.current_hp
+    hp_before = enemy_tank.current_hp
 
     resolver.resolve_war_phase(fow)
 
-    # Sniper base damage = 60. In forest (0.8x), final = 48 damage
-    assert enemy_in_forest.current_hp == hp_before - 48
+    # Sniper base damage = 60. Tank 10% armor mitigation -> 54 damage
+    assert enemy_tank.current_hp == hp_before - 54

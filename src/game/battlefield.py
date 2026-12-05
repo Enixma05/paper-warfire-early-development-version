@@ -39,36 +39,34 @@ class Battlefield:
 
     def generate_terrain(self, seed: Optional[int] = None) -> None:
         """
-        Generates tactical terrain:
-        - Cols 0-3: Player initial zone (Clear plains, few cover trees)
-        - Cols 4-19: Neutral zone (Strategic choke point mountains, forest cover, swamps)
-        - Cols 20-23: Enemy initial zone (Clear plains, few cover trees)
+        Generates tactical terrain consisting strictly of Land (Plains) and Water:
+        - Cols 0-3: Player initial zone (Clear Plains, guaranteed passable)
+        - Cols 4-19: Neutral tactical zone (Plains + impassable Water obstacles)
+        - Cols 20-23: Enemy initial zone (Clear Plains, guaranteed passable)
         """
         rng = random.Random(seed) if seed is not None else random.Random()
 
         for x in range(self.cols):
             for y in range(self.rows):
                 if x < 4 or x >= self.cols - 4:
-                    # Spawn zones
-                    roll = rng.random()
-                    if roll < 0.15:
-                        t = TerrainType.FOREST
-                    else:
-                        t = TerrainType.PLAINS
+                    # Guaranteed clear land spawn zones for player and enemy
+                    t = TerrainType.PLAINS
                 else:
-                    # Contested central battlefield
+                    # Contested central battlefield: only Water (impassable) and Plains (land)
                     roll = rng.random()
-                    if roll < 0.10:
-                        t = TerrainType.MOUNTAIN
-                    elif roll < 0.30:
-                        t = TerrainType.FOREST
-                    elif roll < 0.42:
+                    if roll < 0.22:
                         t = TerrainType.WATER
                     else:
                         t = TerrainType.PLAINS
 
                 self.grid[x][y].terrain_type = t
                 self.grid[x][y].occupant = None
+
+            # Ensure no column is completely blocked by water so paths always exist
+            if 4 <= x < self.cols - 4:
+                if all(self.grid[x][y].terrain_type == TerrainType.WATER for y in range(self.rows)):
+                    open_y = rng.randrange(self.rows)
+                    self.grid[x][open_y].terrain_type = TerrainType.PLAINS
 
     def is_valid_coord(self, x: int, y: int) -> bool:
         return 0 <= x < self.cols and 0 <= y < self.rows
@@ -80,7 +78,13 @@ class Battlefield:
 
     def get_unit_at(self, x: int, y: int) -> Optional[BaseUnit]:
         tile = self.get_tile(x, y)
-        return tile.occupant if tile else None
+        if not tile or tile.occupant is None:
+            return None
+        if not tile.occupant.is_alive:
+            # Ensure dead unit references do not linger on tiles
+            self.remove_unit(tile.occupant)
+            return None
+        return tile.occupant
 
     def place_unit(self, unit: BaseUnit, x: int, y: int) -> bool:
         """Places a unit at (x, y) validating footprint bounds and passability."""
@@ -92,7 +96,10 @@ class Battlefield:
                 if not tile or not tile.stats.is_passable:
                     return False
                 if tile.occupant is not None and tile.occupant != unit:
-                    return False
+                    if not tile.occupant.is_alive:
+                        self.remove_unit(tile.occupant)
+                    else:
+                        return False
 
         # Clear old footprint if already on grid
         self.remove_unit_from_tiles(unit)
@@ -129,7 +136,7 @@ class Battlefield:
                 tile = self.get_tile(tx, ty)
                 if not tile or not tile.stats.is_passable:
                     return False
-                if tile.occupant is not None and tile.occupant != unit:
+                if tile.occupant is not None and tile.occupant != unit and tile.occupant.is_alive:
                     return False
         return True
 
@@ -185,6 +192,9 @@ class Battlefield:
                     y = int(parts[1])
                     if 0 <= x < GRID_COLS and 0 <= y < GRID_ROWS:
                         return (x, y)
+                    # Support 1-indexed input (e.g. 1-24, 1-16) when users type 24, 16
+                    if 1 <= x <= GRID_COLS and 1 <= y <= GRID_ROWS:
+                        return (x - 1, y - 1)
 
         # Try alphanumeric like 'H8' or 'X16'
         # First char is column A-X -> 0-23
