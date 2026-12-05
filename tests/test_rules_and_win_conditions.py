@@ -1,6 +1,6 @@
 import pytest
 from src.core.constants import Team
-from src.game.config import UnitType, CommandType, GameRules, EconomyConfig
+from src.game.config import UnitType, CommandType, GameRules, EconomyConfig, TerrainType
 from src.game.command import Command
 from src.game.battlefield import Battlefield
 from src.game.fog_of_war import FogOfWarManager
@@ -64,6 +64,9 @@ def test_defeat_condition_all_players_destroyed():
 
 def test_economy_rewards_from_kills():
     bf = Battlefield(cols=24, rows=16, seed=42)
+    for x in range(2, 9):
+        for y in range(2, 5):
+            bf.grid[x][y].terrain_type = TerrainType.PLAINS
     fow = FogOfWarManager(cols=24, rows=16, team=Team.PLAYER)
     resolver = BattleResolver(bf)
 
@@ -72,8 +75,8 @@ def test_economy_rewards_from_kills():
     enemy_tank = EnemyUnit("e_tank", UnitType.TANK, 6, 2)
     enemy_tank.current_hp = 10  # 1 hit away from death
 
-    bf.place_unit(player, 2, 2)
-    bf.place_unit(enemy_tank, 6, 2)
+    assert bf.place_unit(player, 2, 2) is True
+    assert bf.place_unit(enemy_tank, 6, 2) is True
 
     player.assign_command(Command("p1", CommandType.ATTACK, (6, 2)))
 

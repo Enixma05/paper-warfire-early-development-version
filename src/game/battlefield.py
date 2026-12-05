@@ -39,36 +39,34 @@ class Battlefield:
 
     def generate_terrain(self, seed: Optional[int] = None) -> None:
         """
-        Generates tactical terrain:
-        - Cols 0-3: Player initial zone (Clear plains, few cover trees, guaranteed passable)
-        - Cols 4-19: Neutral tactical zone (Mountains, dense forests, swamps/water, plains)
-        - Cols 20-23: Enemy initial zone (Clear plains, few cover trees, guaranteed passable)
+        Generates tactical terrain consisting strictly of Land (Plains) and Water:
+        - Cols 0-3: Player initial zone (Clear Plains, guaranteed passable)
+        - Cols 4-19: Neutral tactical zone (Plains + impassable Water obstacles)
+        - Cols 20-23: Enemy initial zone (Clear Plains, guaranteed passable)
         """
         rng = random.Random(seed) if seed is not None else random.Random()
 
         for x in range(self.cols):
             for y in range(self.rows):
                 if x < 4 or x >= self.cols - 4:
-                    # Guaranteed safe spawn zones for player and enemy
+                    # Guaranteed clear land spawn zones for player and enemy
+                    t = TerrainType.PLAINS
+                else:
+                    # Contested central battlefield: only Water (impassable) and Plains (land)
                     roll = rng.random()
-                    if roll < 0.20:
-                        t = TerrainType.FOREST
+                    if roll < 0.22:
+                        t = TerrainType.WATER
                     else:
                         t = TerrainType.PLAINS
-                else:
-                    # Contested central battlefield with all 4 tactical terrain types
-                    roll = rng.random()
-                    if roll < 0.14:
-                        t = TerrainType.MOUNTAIN  # Rock obstacle
-                    elif roll < 0.38:
-                        t = TerrainType.FOREST    # Cover defense
-                    elif roll < 0.52:
-                        t = TerrainType.WATER     # Water hazard
-                    else:
-                        t = TerrainType.PLAINS    # Standard battlefield
 
                 self.grid[x][y].terrain_type = t
                 self.grid[x][y].occupant = None
+
+            # Ensure no column is completely blocked by water so paths always exist
+            if 4 <= x < self.cols - 4:
+                if all(self.grid[x][y].terrain_type == TerrainType.WATER for y in range(self.rows)):
+                    open_y = rng.randrange(self.rows)
+                    self.grid[x][open_y].terrain_type = TerrainType.PLAINS
 
     def is_valid_coord(self, x: int, y: int) -> bool:
         return 0 <= x < self.cols and 0 <= y < self.rows
@@ -80,7 +78,13 @@ class Battlefield:
 
     def get_unit_at(self, x: int, y: int) -> Optional[BaseUnit]:
         tile = self.get_tile(x, y)
-        return tile.occupant if tile else None
+        if not tile or tile.occupant is None:
+            return None
+        if not tile.occupant.is_alive:
+            # Ensure dead unit references do not linger on tiles
+            self.remove_unit(tile.occupant)
+            return None
+        return tile.occupant
 
     def place_unit(self, unit: BaseUnit, x: int, y: int) -> bool:
         """Places a unit at (x, y) validating footprint bounds and passability."""
@@ -92,7 +96,10 @@ class Battlefield:
                 if not tile or not tile.stats.is_passable:
                     return False
                 if tile.occupant is not None and tile.occupant != unit:
-                    return False
+                    if not tile.occupant.is_alive:
+                        self.remove_unit(tile.occupant)
+                    else:
+                        return False
 
         # Clear old footprint if already on grid
         self.remove_unit_from_tiles(unit)
@@ -129,7 +136,7 @@ class Battlefield:
                 tile = self.get_tile(tx, ty)
                 if not tile or not tile.stats.is_passable:
                     return False
-                if tile.occupant is not None and tile.occupant != unit:
+                if tile.occupant is not None and tile.occupant != unit and tile.occupant.is_alive:
                     return False
         return True
 

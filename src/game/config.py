@@ -123,8 +123,6 @@ DEFAULT_UNIT_STATS: Dict[UnitType, UnitStats] = {
 
 class TerrainType(Enum):
     PLAINS = "Plains"
-    FOREST = "Forest"
-    MOUNTAIN = "Mountain"
     WATER = "Water"
 
 
@@ -147,28 +145,12 @@ DEFAULT_TERRAIN_STATS: Dict[TerrainType, TerrainStats] = {
         is_passable=True,
         blocks_vision=False
     ),
-    TerrainType.FOREST: TerrainStats(
-        name="Forest / Trees",
-        terrain_type=TerrainType.FOREST,
-        move_cost=2.0,
-        defense_multiplier=0.8,  # 20% cover reduction
-        is_passable=True,
-        blocks_vision=True
-    ),
-    TerrainType.MOUNTAIN: TerrainStats(
-        name="Mountain / Rocks",
-        terrain_type=TerrainType.MOUNTAIN,
-        move_cost=999.0,         # Impassable
-        defense_multiplier=0.6,  # 40% cover reduction
-        is_passable=False,
-        blocks_vision=True
-    ),
     TerrainType.WATER: TerrainStats(
-        name="Water / Swamp",
+        name="Water",
         terrain_type=TerrainType.WATER,
-        move_cost=2.0,
-        defense_multiplier=1.2,  # +20% damage vulnerability
-        is_passable=True,
+        move_cost=999.0,         # Impassable
+        defense_multiplier=1.0,
+        is_passable=False,
         blocks_vision=False
     ),
 }

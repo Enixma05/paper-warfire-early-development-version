@@ -84,35 +84,60 @@ def test_bug_004_move_resolves_before_attack():
     assert target.current_hp == initial_hp
 
 
-def test_bug_008_deterministic_spawn_zones():
-    """BUG-008: Verifies deterministic initial squad placement in respective zones."""
-    sess = MatchSession(seed=999)
-    player_units = sess.player_ctrl.get_player_units()
-    enemy_units = [u for u in sess.battlefield.units if u.team == Team.ENEMY]
+def test_bug_008_randomized_border_spawn_zones():
+    """BUG-008: Verifies randomized initial squad placement strictly near left (player) and right (enemy) borders."""
+    sess1 = MatchSession(seed=101)
+    sess2 = MatchSession(seed=202)
 
-    assert len(player_units) == 6
-    assert len(enemy_units) == 6
+    for sess in (sess1, sess2):
+        player_units = sess.player_ctrl.get_player_units()
+        enemy_units = [u for u in sess.battlefield.units if u.team == Team.ENEMY]
 
-    # All player units must spawn in West zone (Cols 1-3)
-    for u in player_units:
-        assert 0 <= u.x <= 3, f"Player unit {u.unit_id} spawned at column {u.x}"
-        assert sess.battlefield.get_tile(u.x, u.y).terrain_type == TerrainType.PLAINS
+        assert len(player_units) == 6
+        assert len(enemy_units) == 6
 
-    # All enemy units must spawn in East zone (Cols 20-23)
-    for u in enemy_units:
-        assert 20 <= u.x <= 23, f"Enemy unit {u.unit_id} spawned at column {u.x}"
-        assert sess.battlefield.get_tile(u.x, u.y).terrain_type == TerrainType.PLAINS
+        # All player unit footprints must stay near left border (Cols 0-3)
+        for u in player_units:
+            for tx, ty in u.get_occupied_tiles():
+                assert 0 <= tx <= 3, f"Player unit {u.unit_id} footprint at column {tx}"
+                assert sess.battlefield.get_tile(tx, ty).terrain_type == TerrainType.PLAINS
+
+        # All enemy unit footprints must stay near right border (Cols 20-23)
+        for u in enemy_units:
+            for tx, ty in u.get_occupied_tiles():
+                assert 20 <= tx <= 23, f"Enemy unit {u.unit_id} footprint at column {tx}"
+                assert sess.battlefield.get_tile(tx, ty).terrain_type == TerrainType.PLAINS
+
+    # Different matches should produce different randomized placements
+    pos1_p = {(u.unit_id, u.x, u.y) for u in sess1.player_ctrl.get_player_units()}
+    pos2_p = {(u.unit_id, u.x, u.y) for u in sess2.player_ctrl.get_player_units()}
+    pos1_e = {(u.unit_id, u.x, u.y) for u in sess1.battlefield.units if u.team == Team.ENEMY}
+    pos2_e = {(u.unit_id, u.x, u.y) for u in sess2.battlefield.units if u.team == Team.ENEMY}
+    assert pos1_p != pos2_p
+    assert pos1_e != pos2_e
 
 
-def test_bug_009_terrain_diversity():
-    """BUG-009: Central battlefield contains all 4 distinct terrain types."""
+def test_bug_009_terrain_only_plains_and_water_impassable():
+    """Terrain consists strictly of Plains (passable) and Water (impassable)."""
     bf = Battlefield(cols=24, rows=16, seed=123)
     terrains = {bf.grid[x][y].terrain_type for x in range(4, 20) for y in range(16)}
 
-    assert TerrainType.PLAINS in terrains
-    assert TerrainType.FOREST in terrains
-    assert TerrainType.MOUNTAIN in terrains
-    assert TerrainType.WATER in terrains
+    assert terrains == {TerrainType.PLAINS, TerrainType.WATER}
+    assert set(TerrainType) == {TerrainType.PLAINS, TerrainType.WATER}
+
+    # Verify spawn zones are strictly Plains
+    for x in list(range(0, 4)) + list(range(20, 24)):
+        for y in range(16):
+            assert bf.grid[x][y].terrain_type == TerrainType.PLAINS
+
+    # Verify Water cannot be entered or crossed
+    bf.grid[10][8].terrain_type = TerrainType.WATER
+    assert bf.grid[10][8].stats.is_passable is False
+    pistol = PlayerUnit("p_water_test", UnitType.PISTOL, 9, 8)
+    assert bf.place_unit(pistol, 10, 8) is False
+    bf.grid[9][8].terrain_type = TerrainType.PLAINS
+    assert bf.place_unit(pistol, 9, 8) is True
+    assert (10, 8) not in bf.get_reachable_tiles(pistol)
 
 
 def test_bug_010_flexible_coordinate_parsing():

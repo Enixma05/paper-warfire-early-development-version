@@ -12,7 +12,7 @@ from src.core.constants import (
     GameState, TurnSubState, Team, Visibility,
     COLOR_BG, COLOR_GRID, COLOR_ACCENT, COLOR_TEXT, COLOR_TEXT_DIM,
     COLOR_FOG_UNEXPLORED, COLOR_FOG_EXPLORED,
-    COLOR_TERRAIN_PLAINS, COLOR_TERRAIN_FOREST, COLOR_TERRAIN_MOUNTAIN, COLOR_TERRAIN_WATER,
+    COLOR_TERRAIN_PLAINS, COLOR_TERRAIN_WATER,
     GRID_COLS, GRID_ROWS, TILE_SIZE, GRID_OFFSET_X, GRID_OFFSET_Y
 )
 from src.game.config import TerrainType, CommandType
@@ -173,7 +173,7 @@ class GameEngine:
 
         # Check unit at clicked position
         clicked_unit = sess.battlefield.get_unit_at(gx, gy)
-        if clicked_unit:
+        if clicked_unit and clicked_unit.is_alive:
             if clicked_unit.team == Team.PLAYER:
                 # Select friendly unit
                 self.hud.inspected_enemy = None
@@ -203,6 +203,11 @@ class GameEngine:
 
             # Spawn floating damage feedback when war phase resolves (BUG-006)
             sess = self.state_mgr.session
+            if sess:
+                if sess.player_ctrl.selected_unit and not sess.player_ctrl.selected_unit.is_alive:
+                    sess.player_ctrl.deselect()
+                if self.hud and self.hud.inspected_enemy and not self.hud.inspected_enemy.is_alive:
+                    self.hud.inspected_enemy = None
             if sess and sess.war_result and sess.war_result != self._last_processed_war_result:
                 self._last_processed_war_result = sess.war_result
                 for ce in sess.war_result.combat_events:
@@ -272,12 +277,8 @@ class GameEngine:
                         pygame.draw.rect(self.screen, tile_col, (sx, sy, TILE_SIZE, TILE_SIZE))
                         pygame.draw.rect(self.screen, (22, 25, 32), (sx, sy, TILE_SIZE, TILE_SIZE), 1)
                     else:
-                        # Determine base terrain color
-                        if tile.terrain_type == TerrainType.FOREST:
-                            base_col = COLOR_TERRAIN_FOREST
-                        elif tile.terrain_type == TerrainType.MOUNTAIN:
-                            base_col = COLOR_TERRAIN_MOUNTAIN
-                        elif tile.terrain_type == TerrainType.WATER:
+                        # Determine base terrain color (only Land/Plains and Water)
+                        if tile.terrain_type == TerrainType.WATER:
                             base_col = COLOR_TERRAIN_WATER
                         else:
                             base_col = COLOR_TERRAIN_PLAINS
@@ -288,22 +289,13 @@ class GameEngine:
                             pygame.draw.rect(self.screen, tile_col, (sx, sy, TILE_SIZE, TILE_SIZE))
                             pygame.draw.rect(self.screen, (40, 44, 52), (sx, sy, TILE_SIZE, TILE_SIZE), 1)
                         else:
-                            # Full Visibility: bright terrain with geometric textures (BUG-009)
+                            # Full Visibility: bright terrain with geometric textures
                             pygame.draw.rect(self.screen, base_col, (sx, sy, TILE_SIZE, TILE_SIZE))
                             pygame.draw.rect(self.screen, COLOR_GRID, (sx, sy, TILE_SIZE, TILE_SIZE), 1)
 
                             # Minimalist tactical terrain details
                             cx, cy = sx + TILE_SIZE // 2, sy + TILE_SIZE // 2
-                            if tile.terrain_type == TerrainType.FOREST:
-                                # Tree triangle icon
-                                pts = [(cx, cy - 8), (cx - 7, cy + 6), (cx + 7, cy + 6)]
-                                pygame.draw.polygon(self.screen, (42, 105, 55), pts)
-                            elif tile.terrain_type == TerrainType.MOUNTAIN:
-                                # Rocky peak triangle icon
-                                pts = [(cx, cy - 9), (cx - 8, cy + 7), (cx + 8, cy + 7)]
-                                pygame.draw.polygon(self.screen, (160, 165, 175), pts)
-                                pygame.draw.line(self.screen, (90, 95, 105), (cx, cy - 9), (cx - 3, cy + 7), 2)
-                            elif tile.terrain_type == TerrainType.WATER:
+                            if tile.terrain_type == TerrainType.WATER:
                                 # Water waves
                                 pygame.draw.line(self.screen, (70, 140, 200), (sx + 8, cy - 3), (sx + TILE_SIZE - 8, cy - 3), 2)
                                 pygame.draw.line(self.screen, (70, 140, 200), (sx + 12, cy + 4), (sx + TILE_SIZE - 12, cy + 4), 2)

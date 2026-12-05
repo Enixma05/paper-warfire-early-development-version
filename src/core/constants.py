@@ -33,10 +33,8 @@ COLOR_FOG_UNEXPLORED = (15, 17, 22) # Pitch black / very dark
 COLOR_FOG_EXPLORED = (25, 28, 35)   # Shrouded / dimmed terrain
 
 # Terrain Colors (Distinct, high-contrast palette)
-COLOR_TERRAIN_PLAINS = (68, 98, 70)      # Natural Grass Plains
-COLOR_TERRAIN_FOREST = (30, 72, 40)      # Deep Forest Foliage
-COLOR_TERRAIN_MOUNTAIN = (120, 125, 135) # Rocky Mountain (Impassable)
-COLOR_TERRAIN_WATER = (42, 95, 145)      # Water Hazard / River
+COLOR_TERRAIN_PLAINS = (68, 98, 70)      # Natural Grass Plains (Land)
+COLOR_TERRAIN_WATER = (42, 95, 145)      # Water Obstacle (Impassable)
 
 # Global Game States
 class GameState(Enum):

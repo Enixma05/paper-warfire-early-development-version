@@ -65,30 +65,49 @@ class VectorUnitRenderer:
     """
     Renders unit visual representations.
     Supports seamless fallback:
-    1. If a custom sprite PNG exists in assets/sprites/ (e.g. pistol.png, tank.png), blit it.
+    1. If a custom sprite exists in assets/sprites/player/ or assets/sprites/enemy/
+       (PNG preferred, with JPEG/JPG fallback) or root assets/sprites/, blit it.
     2. Otherwise, procedurally render the geometric minimalist vector insignia.
     """
-    _sprite_cache: Dict[Tuple[UnitType, int, int], Optional[pygame.Surface]] = {}
+    _sprite_cache: Dict[Tuple[Team, UnitType, int, int], Optional[pygame.Surface]] = {}
 
     @classmethod
-    def _get_custom_sprite(cls, unit_type: UnitType, width: int, height: int) -> Optional[pygame.Surface]:
-        key = (unit_type, width, height)
+    def _get_custom_sprite(cls, team: Team, unit_type: UnitType, width: int, height: int) -> Optional[pygame.Surface]:
+        key = (team, unit_type, width, height)
         if key in cls._sprite_cache:
             return cls._sprite_cache[key]
 
-        slug = unit_type.name.lower().replace(" ", "_")
-        val_slug = unit_type.value.lower().replace(" ", "_")
-        candidates = [
-            os.path.join("assets", "sprites", f"{slug}.png"),
-            os.path.join("assets", "sprites", f"{val_slug}.png"),
-            os.path.join("assets", "sprites", f"{unit_type.name.lower()}.png"),
+        team_dir = "player" if team == Team.PLAYER else "enemy"
+        name_variants = [
+            unit_type.value,                           # e.g. "Machine Gun", "Tank"
+            unit_type.value.lower(),                   # e.g. "machine gun", "tank"
+            unit_type.value.lower().replace(" ", "_"), # e.g. "machine_gun"
+            unit_type.name.lower(),                    # e.g. "machine_gun"
         ]
+        # Preserve order while deduplicating
+        unique_names = list(dict.fromkeys(name_variants))
+        extensions = (".png", ".jpeg", ".jpg")
+
+        candidates = []
+        # 1. Prioritize team-specific folder (assets/sprites/player/ or assets/sprites/enemy/)
+        for ext in extensions:
+            for name in unique_names:
+                candidates.append(os.path.join("assets", "sprites", team_dir, f"{name}{ext}"))
+        # 2. Fallback to root assets/sprites/
+        for ext in extensions:
+            for name in unique_names:
+                candidates.append(os.path.join("assets", "sprites", f"{name}{ext}"))
 
         for path in candidates:
             if os.path.exists(path):
                 try:
-                    img = pygame.image.load(path).convert_alpha()
-                    scaled = pygame.transform.scale(img, (width, height))
+                    img = pygame.image.load(path)
+                    if pygame.display.get_surface() is not None:
+                        img = img.convert_alpha()
+                    try:
+                        scaled = pygame.transform.smoothscale(img, (width, height))
+                    except Exception:
+                        scaled = pygame.transform.scale(img, (width, height))
                     cls._sprite_cache[key] = scaled
                     return scaled
                 except Exception:
@@ -118,7 +137,7 @@ class VectorUnitRenderer:
         pygame.draw.rect(surface, (20, 22, 28), body_rect)
 
         # Check for custom sprite
-        sprite = cls._get_custom_sprite(unit.unit_type, inner_w, inner_h)
+        sprite = cls._get_custom_sprite(unit.team, unit.unit_type, inner_w, inner_h)
         if sprite:
             surface.blit(sprite, (screen_x + pad, screen_y + pad))
         else:
