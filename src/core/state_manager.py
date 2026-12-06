@@ -112,17 +112,22 @@ class MatchSession:
         # 3. Resolve simultaneous WEGO actions
         self.war_result = self.resolver.resolve_war_phase(self.player_fow, self.enemy_fow)
 
-        # Log results
+        # Log results with clear [Player] / [Enemy] labels & alphanumeric coordinates
         for me in self.war_result.move_events:
             if not me.success and me.clashed_with:
-                self.match_log.append(f"Clash! {me.unit.unit_id} bounced: {me.reason}")
+                u_team = "Player" if me.unit.team == Team.PLAYER else "Enemy"
+                self.match_log.append(f"Clash! [{u_team}] {me.unit.unit_type.value} (-10 HP)")
         for ce in self.war_result.combat_events:
             if ce.victim:
+                atk_team = "Player" if ce.attacker.team == Team.PLAYER else "Enemy"
+                vic_team = "Player" if ce.victim.team == Team.PLAYER else "Enemy"
+                coord_str = self.battlefield.format_coordinate(ce.target_coord[0], ce.target_coord[1])
                 self.match_log.append(
-                    f"{ce.attacker.unit_id} hit {ce.victim.unit_id} for {ce.damage_dealt} DMG ({ce.terrain_type_name})"
+                    f"[{atk_team}] {ce.attacker.unit_type.value} hit [{vic_team}] {ce.victim.unit_type.value} (-{ce.damage_dealt} HP) @ {coord_str}"
                 )
         for du in self.war_result.destroyed_units:
-            self.match_log.append(f"Unit Destroyed: {du.unit_id} ({du.team.name})")
+            du_team = "Player" if du.team == Team.PLAYER else "Enemy"
+            self.match_log.append(f"Destroyed: [{du_team}] {du.unit_type.value}")
 
     def end_war_phase(self) -> None:
         """Transitions from WAR_EXECUTION to SUMMARY."""

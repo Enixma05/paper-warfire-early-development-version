@@ -45,7 +45,8 @@ class PlayerController:
             target_coord=target_coord
         )
         self.selected_unit.assign_command(cmd)
-        return True, f"Move order assigned to {target_coord}."
+        coord_label = self.battlefield.format_coordinate(target_coord[0], target_coord[1])
+        return True, f"Move order assigned to {coord_label}."
 
     def assign_attack_command(self, target_coord: Tuple[int, int]) -> Tuple[bool, str]:
         if not self.selected_unit:
@@ -67,7 +68,8 @@ class PlayerController:
             target_coord=target_coord
         )
         self.selected_unit.assign_command(cmd)
-        return True, f"Attack order assigned to {target_coord}."
+        coord_label = self.battlefield.format_coordinate(tx, ty)
+        return True, f"Attack order assigned to {coord_label}."
 
     def cancel_unit_command(self, unit: PlayerUnit) -> None:
         unit.clear_command()
@@ -116,4 +118,5 @@ class PlayerController:
 
         self.coins -= item.cost
         self.fow.reveal_area(tx, ty, radius=2)  # 5x5 reveal
-        return True, f"Scan Drone deployed at {target_coord}! Area revealed."
+        coord_label = self.battlefield.format_coordinate(tx, ty)
+        return True, f"Scan Drone deployed at {coord_label}! Area revealed."

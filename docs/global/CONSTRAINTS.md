@@ -47,5 +47,5 @@ Aset visual dan audio dirancang ringan dan bertema minimalis militer di atas ker
 - **Prinsip Modularitas (Separation of Concerns):**
   - Modul logika tempur tidak boleh mengandung fungsi render Pygame langsung (`pygame.draw` atau `screen.blit`).
   - Semua modul logika harus dapat dijalankan secara headless untuk keperluan pengujian otomatis Pytest.
-- **Penanganan Konflik Git:**
-  - Seluruh anggota tim wajib mematuhi aturan Git Flow pada [`PANDUAN_ROLE_TIM.md`](file:///d:/Documents/Kuliahan/Tugas%20Kuliah/SEDANG%20DIKERJAKAN/GAME/Final%20Project/PANDUAN_ROLE_TIM.md) dengan bekerja di branch fitur masing-masing dan membuat Pull Request sebelum penggabungan ke branch `main`.
+- **Pengelolaan Git:**
+  - Pengembang utama dapat langsung melakukan commit/push ke branch kerja atau `main` sesuai kebutuhan pengembangan.

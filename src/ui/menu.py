@@ -57,15 +57,11 @@ class MainMenu:
         # Title
         FontManager.render_text(surface, "PAPER WARFIRE", SCREEN_WIDTH // 2, 180, size=46, color=COLOR_TEXT, center=True)
         FontManager.render_text(surface, "SIMULTANEOUS TURN-BASED GRID STRATEGY", SCREEN_WIDTH // 2, 230, size=16, color=COLOR_ACCENT, center=True)
-        FontManager.render_text(surface, "Spec-Driven Development Architecture (Phase 2)", SCREEN_WIDTH // 2, 255, size=13, color=COLOR_TEXT_DIM, center=True)
 
         # Main Navigation Buttons
         self.btn_start.render(surface)
         self.btn_how_to_play.render(surface)
         self.btn_quit.render(surface)
-
-        # Footer credit
-        FontManager.render_text(surface, "Based on original paper war concept by @datureksa0045", SCREEN_WIDTH // 2, SCREEN_HEIGHT - 35, size=12, color=COLOR_TEXT_DIM, center=True)
 
         # Overlay Modal for How to Play
         if self.show_how_to_play:

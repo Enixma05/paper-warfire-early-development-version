@@ -171,6 +171,14 @@ class GameEngine:
                 self.hud.coord_input.clear()
             return
 
+        # If currently in ATTACK mode and a friendly unit is selected, clicking any tile sets target coord
+        # without deselecting the friendly unit (fixes bug where clicking visible enemy deselected attacker)
+        if self.hud.current_action_mode == CommandType.ATTACK and ctrl.selected_unit:
+            self.hud.coord_input.set_coordinate((gx, gy))
+            coord_label = sess.battlefield.format_coordinate(gx, gy)
+            self.hud.status_feedback = f"Target set to {coord_label}. Click CONFIRM to attack."
+            return
+
         # Check unit at clicked position
         clicked_unit = sess.battlefield.get_unit_at(gx, gy)
         if clicked_unit and clicked_unit.is_alive:
@@ -181,10 +189,9 @@ class GameEngine:
                 self.hud.coord_input.clear()
                 self.hud.status_feedback = f"Selected {clicked_unit.unit_type.value} [{clicked_unit.unit_id}]."
             elif clicked_unit.team == Team.ENEMY and sess.player_fow.is_visible(clicked_unit.x, clicked_unit.y):
-                # Visible enemy tapped! Display hostile stats in Inspector (BUG-011)
+                # Visible enemy tapped! Display hostile stats in Inspector without breaking selected attacker
                 self.hud.inspected_enemy = clicked_unit
-                ctrl.deselect()
-                self.hud.status_feedback = f"Inspecting enemy {clicked_unit.unit_type.value} [{clicked_unit.unit_id}]."
+                self.hud.status_feedback = f"Inspecting [Enemy] {clicked_unit.unit_type.value}."
                 self.hud.coord_input.set_coordinate((gx, gy))
             else:
                 self.hud.inspected_enemy = None

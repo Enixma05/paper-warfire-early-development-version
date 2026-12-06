@@ -156,7 +156,6 @@ video-game/
 ├── tests/                      # Pengujian unit logic terisolasi via Pytest
 ├── .gitignore                  # Filter pengecualian Git
 ├── AGENTS.md                   # Panduan operasional & aturan virtual environment bagi AI Agent
-├── PANDUAN_ROLE_TIM.md         # Panduan alur kerja tim 3 orang & aturan Git Flow (PR)
 ├── requirements.txt            # Daftar dependensi Python (pygame, PyYAML, pytest)
 ├── setup_env.py                # Script otomatis inisialisasi venv 'proyek-gaming'
 └── README.md                   # Dokumentasi utama proyek
@@ -170,4 +169,5 @@ video-game/
 - **Role 2 (Gameplay, Mechanics & AI Programmer):** Mengembangkan mekanik unit, perilaku *Rule-Based AI*, deteksi tabrakan grid, dan resolusi pertempuran simultan.
 - **Role 3 (UI/UX Designer, Audio Integrator & QA Tester):** Merancang layout HUD taktis, transisi menu, integrasi aset SFX/BGM, dan eksekusi rencana pengujian (*playtesting*).
 
-*Panduan detail kontribusi dan aturan branch fitur dapat dilihat pada [PANDUAN_ROLE_TIM.md](<file:///d:/Documents/Kuliahan/Tugas%20Kuliah/SEDANG%20DIKERJAKAN/GAME/Final%20Project/PANDUAN_ROLE_TIM.md>).*
+---
+

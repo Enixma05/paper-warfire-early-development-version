@@ -13,6 +13,7 @@ from src.core.constants import (
 )
 from src.game.config import CommandType, DEFAULT_UPGRADES
 from src.game.base_unit import BaseUnit
+from src.game.battlefield import Battlefield
 from src.player.player_unit import PlayerUnit
 from src.player.player_controller import PlayerController
 from src.core.state_manager import MatchSession
@@ -83,6 +84,32 @@ class InGameHUD:
             color=(180, 130, 40)
         )
 
+        # Upgrade Shop Buttons (spend coins during PLANNING phase)
+        self.btn_upg_pen = Button(
+            pygame.Rect(panel_x + 15, 488, 130, 28),
+            "Penetration 120c",
+            lambda: self.buy_upgrade_for_selected("penetration"),
+            color=(45, 60, 80)
+        )
+        self.btn_upg_scope = Button(
+            pygame.Rect(panel_x + 155, 488, 130, 28),
+            "Scope 100c",
+            lambda: self.buy_upgrade_for_selected("scope"),
+            color=(45, 60, 80)
+        )
+        self.btn_upg_mag = Button(
+            pygame.Rect(panel_x + 15, 522, 130, 28),
+            "Magazine 90c",
+            lambda: self.buy_upgrade_for_selected("magazine"),
+            color=(45, 60, 80)
+        )
+        self.btn_upg_drone = Button(
+            pygame.Rect(panel_x + 155, 522, 130, 28),
+            "Scan Drone 80c",
+            self.deploy_scan_drone,
+            color=(50, 80, 65)
+        )
+
     def set_action_mode(self, mode: CommandType) -> None:
         if self.session.turn_substate != TurnSubState.PLANNING:
             return
@@ -137,6 +164,26 @@ class InGameHUD:
             self.inspected_enemy = None
             self.status_feedback = f"Turn {self.session.current_turn} planning initiated."
 
+    def buy_upgrade_for_selected(self, upgrade_id: str) -> None:
+        if self.session.turn_substate != TurnSubState.PLANNING:
+            return
+        ctrl = self.session.player_ctrl
+        if not ctrl.selected_unit:
+            self.status_feedback = "Select a friendly unit first to upgrade!"
+            return
+        success, msg = ctrl.buy_upgrade(ctrl.selected_unit, upgrade_id)
+        self.status_feedback = msg
+
+    def deploy_scan_drone(self) -> None:
+        if self.session.turn_substate != TurnSubState.PLANNING:
+            return
+        target = self.coord_input.parsed_coord
+        if not target:
+            self.status_feedback = "Input target coord (e.g. H8) for Scan Drone!"
+            return
+        success, msg = self.session.player_ctrl.use_scan_drone(target)
+        self.status_feedback = msg
+
     def handle_event(self, event: pygame.event.Event) -> None:
         # During SUMMARY or WAR phase, lock command inputs (BUG-013)
         if self.session.turn_substate == TurnSubState.SUMMARY:
@@ -156,6 +203,10 @@ class InGameHUD:
         self.btn_attack.handle_event(event)
         self.btn_cancel_action.handle_event(event)
         self.btn_confirm.handle_event(event)
+        self.btn_upg_pen.handle_event(event)
+        self.btn_upg_scope.handle_event(event)
+        self.btn_upg_mag.handle_event(event)
+        self.btn_upg_drone.handle_event(event)
         self.btn_ready.handle_event(event)
 
     def render(self, surface: pygame.Surface) -> None:
@@ -266,11 +317,36 @@ class InGameHUD:
         if is_summary:
             FontManager.render_text(surface, "SUMMARY & CASUALTIES:", panel_x + 15, 310, size=14, color=(80, 200, 120))
             qy = 332
-            # Show recent combat events
             if self.session.match_log:
                 for line in self.session.match_log[-6:]:
-                    FontManager.render_text(surface, f"• {line[:32]}", panel_x + 15, qy, size=11, color=COLOR_TEXT)
-                    qy += 18
+                    # Color-code by team/event for readability
+                    if line.startswith("[Player]"):
+                        line_col = (110, 220, 140)
+                    elif line.startswith("[Enemy]") or line.startswith("Destroyed:"):
+                        line_col = (240, 110, 110)
+                    else:
+                        line_col = COLOR_ACCENT
+
+                    # Word-wrap long log lines so text is never truncated
+                    words = line.split(" ")
+                    wrapped = []
+                    curr = ""
+                    for w in words:
+                        if len(curr) + len(w) + 1 <= 36:
+                            curr = f"{curr} {w}".strip()
+                        else:
+                            wrapped.append(curr)
+                            curr = w
+                    if curr:
+                        wrapped.append(curr)
+
+                    for idx_w, wline in enumerate(wrapped):
+                        if qy > 575:
+                            break
+                        prefix = "• " if idx_w == 0 else "  "
+                        FontManager.render_text(surface, f"{prefix}{wline}", panel_x + 15, qy, size=11, color=line_col)
+                        qy += 15
+                    qy += 3
             else:
                 FontManager.render_text(surface, "No casualties recorded.", panel_x + 15, qy, size=12, color=COLOR_TEXT_DIM)
         else:
@@ -279,11 +355,19 @@ class InGameHUD:
             qy = 332
             if queue:
                 for u, cmd in queue[:6]:
-                    q_text = f"• {u.unit_type.value}: {cmd.command_type.name} -> {cmd.target_coord}"
+                    coord_str = Battlefield.format_coordinate(cmd.target_coord[0], cmd.target_coord[1])
+                    q_text = f"• {u.unit_type.value}: {cmd.command_type.name} -> {coord_str}"
                     FontManager.render_text(surface, q_text, panel_x + 15, qy, size=12, color=COLOR_TEXT)
                     qy += 18
             else:
                 FontManager.render_text(surface, "No orders planned yet.", panel_x + 15, qy, size=12, color=COLOR_TEXT_DIM)
+
+            # Upgrade Shop Section (Planning Phase)
+            FontManager.render_text(surface, "UPGRADE SHOP (USE COINS):", panel_x + 15, 466, size=12, color=(240, 210, 60))
+            self.btn_upg_pen.render(surface)
+            self.btn_upg_scope.render(surface)
+            self.btn_upg_mag.render(surface)
+            self.btn_upg_drone.render(surface)
 
         # 3. Status feedback line
         if self.status_feedback:

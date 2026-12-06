@@ -1,0 +1,11 @@
+Waktu test = 6-Desember-2026 
+start = 00.00 WITA
+end = 02.00 WITA
+overall semua mekanik sudah berhasil diterapkan dan di implementasikan, Adapun beberapa masalah kecil yang terlihat
+1. asset meskipun format .png tapi masih terlihat putih putih, dan asset juga masih menghadap atas (tidak menghadap ke daerah enemy)
+2. ada bug dimana saat enemy terlihat (tidak terhalang fog) player tidak dapat menyerang tile persis di posisi enemy, hal ini membuat unit non aoe menjadi dirugikan
+3. pesan informasi susah dibaca karna penamaan unit dan tidak ada pembeda antara pesan enemy dan player, bisa dibuat pesan lebih mudah dibaca seperti contoh : *[unit player] hit [unit enemy] on coordinate Q10
+4. koin masih belum kepake (belum ada fitur untuk pake koin)
+5. koordinat serangan tidak sesuai sama label koordinat asli (di order tertulis 13, 6 padahal pas input koordinat N7)
+6. bug 2, unit tidak bisa menyerang koordinat pasti posisi musuh saat terlihat
+7. teks hasil susah dibaca

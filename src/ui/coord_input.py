@@ -108,7 +108,7 @@ class CoordinateInputBox:
                 color=(240, 80, 80)
             )
         elif self.parsed_coord:
-            coord_str = f"Target: ({self.parsed_coord[0]}, {self.parsed_coord[1]}) | {Battlefield.format_coordinate(self.parsed_coord[0], self.parsed_coord[1])}"
+            coord_str = f"Target: {Battlefield.format_coordinate(self.parsed_coord[0], self.parsed_coord[1])}"
             FontManager.render_text(
                 surface,
                 coord_str,

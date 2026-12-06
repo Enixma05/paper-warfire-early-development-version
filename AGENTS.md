@@ -70,7 +70,6 @@ Jika agen atau pengguna menambahkan package/library baru ke proyek:
   - `assets/sprites/` untuk gambar/sprite.
   - `assets/audio/` untuk SFX dan BGM.
   - `assets/fonts/` untuk tipografi.
-- `PANDUAN_ROLE_TIM.md`: Panduan alur kerja dan pembagian tugas 3 anggota tim.
 - `docs/`: 
   - `docs/uts/`: Template perencanaan UTS (`Perencanaan Game.docx`).
   - `docs/global/`, `docs/player/`, `docs/enemy/`, `docs/ui/`: Spesifikasi SDD granular.

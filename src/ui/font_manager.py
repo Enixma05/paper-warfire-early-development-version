@@ -104,12 +104,31 @@ class VectorUnitRenderer:
                     img = pygame.image.load(path)
                     if pygame.display.get_surface() is not None:
                         img = img.convert_alpha()
+                    else:
+                        img = img.convert_alpha() if img.get_bitsize() == 32 else img
+
+                    # Rotate so Player sprites face RIGHT (-90 deg) and Enemy sprites face LEFT (+90 deg)
+                    angle = -90 if team == Team.PLAYER else 90
+                    img = pygame.transform.rotate(img, angle)
+
                     try:
                         scaled = pygame.transform.smoothscale(img, (width, height))
                     except Exception:
                         scaled = pygame.transform.scale(img, (width, height))
-                    cls._sprite_cache[key] = scaled
-                    return scaled
+
+                    # Remove solid white / near-white background pixels
+                    rgba = pygame.Surface((width, height), pygame.SRCALPHA)
+                    rgba.blit(scaled, (0, 0))
+                    rgba.lock()
+                    for px in range(width):
+                        for py in range(height):
+                            r, g, b, a = rgba.get_at((px, py))
+                            if a > 0 and r >= 235 and g >= 235 and b >= 235:
+                                rgba.set_at((px, py), (r, g, b, 0))
+                    rgba.unlock()
+
+                    cls._sprite_cache[key] = rgba
+                    return rgba
                 except Exception:
                     pass
 
