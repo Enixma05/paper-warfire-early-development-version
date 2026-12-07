@@ -22,18 +22,24 @@ Apresiasi dan ucapan terima kasih kami sampaikan kepada beliau atas fondasi ide 
 ## 🎮 Fitur & Mekanik Utama
 
 1. **Siklus WEGO (Simultaneous Turn Planning):**
-   - Pemain dan lawan (AI) menyusun satu perintah utama (`MOVE` atau `ATTACK`) per unit secara rahasia pada *Planning Phase*.
-   - Seluruh perintah dieksekusi secara serentak pada *War Phase* (pergerakan $\to$ pengintaian $\to$ pertempuran simultan $\to$ evaluasi korban $\to$ pengungkapan kabut).
+   - Pemain dan lawan (AI) menyusun satu perintah utama (`MOVE` / `GERAK` atau `ATTACK` / `SERANG`) per unit secara rahasia pada *Planning Phase* (dengan batas waktu hitung mundur **60 detik** per giliran).
+   - Seluruh perintah dieksekusi secara serentak pada *War Phase* dengan urutan baku: pergerakan (`MOVE`) $\to$ pengintaian (*Fog of War update*) $\to$ pertempuran simultan (`ATTACK`) $\to$ evaluasi korban $\to$ pengungkapan kabut ledakan.
+   - Fase *Summary* mengunci input tempur agar pemain dapat meninjau log korban, *floating damage text*, dan saldo koin sebelum melanjutkan giliran.
 2. **Kabut Perang Dinamis (Fog of War):**
-   - Membatasi visibilitas medan perang menjadi 3 status: *Unexplored* (gelap pekat), *Explored* (redup/terrain diketahui), dan *Visible* (terang penuh dalam jangkauan radar).
+   - Membatasi visibilitas medan perang $24 \times 16$ menjadi 3 status: *Unexplored* (gelap pekat), *Explored* (redup permanen/terrain tetap terlihat meski unit mati), dan *Visible* (terang penuh dalam jangkauan radar).
    - AI lawan mematuhi batasan kabut perang (*Fog of War compliant AI*) tanpa membaca koordinat tersembunyi pemain.
-3. **Penargetan Koordinat Manual (Blind Firing):**
-   - Serangan proyektil dan artileri diarahkan melalui input koordinat manual (angka X/Y atau alfanumerik seperti `H8`).
-   - Senjata memiliki area ledakan (*AoE 3x3*) dengan kalkulasi *falloff damage* (100% pusat, 50% tepi) yang sekaligus membuka kabut perang di titik dampak.
-4. **Variasi 6 Kelas Unit Tempur:**
+3. **Terrain Medan Tempur & Penempatan Awal Acak:**
+   - Medan tempur menggunakan dua jenis terrain kontras: **Daratan (`Plains`)** yang dapat dilewati dan **Air (`Water`)** yang menjadi rintangan mutlak (tidak dapat ditempati maupun diseberangi).
+   - Posisi awal pasukan **Player** (kolom A–D / `0–3`) dan **Enemy** (kolom U–X / `20–23`) diacak setiap memulai pertandingan baru di dekat sisi tepi masing-masing.
+4. **Penargetan Koordinat Manual (Blind Firing):**
+   - Serangan proyektil dan artileri diarahkan melalui input koordinat manual (alfanumerik `A1`–`X16` seperti `N7`/`H8`, atau angka `X, Y`) maupun dengan mengklik tile target.
+   - Senjata berat memiliki area ledakan (*AoE 3x3*) dengan kalkulasi *falloff damage* (100% pusat, 50% tepi) yang sekaligus membuka kabut perang di titik dampak.
+5. **Variasi 6 Kelas Unit Tempur:**
    - *Pistol* (infanteri pengintai cepat), *Machine Gun* (supresi area), *Sniper* (penembak runduk burst), *Tank* (benteng garis depan ber-armor), *Mortar* (tembakan parabola lengkung), dan *Artillery* (penghancur jarak jauh).
-5. **Ekonomi Koin & Upgrade Toko:**
-   - Koin diperoleh dari hasil evaluasi giliran, eliminasi unit musuh, dan penjelajahan tile baru untuk membeli upgrade senjata (*Penetration Shells*, *Extended Scope*, *Magazine Upgrade*, *Scan Drone*).
+6. **Ekonomi Koin & Upgrade Toko Interaktif:**
+   - Koin diperoleh dari pendapatan giliran (+50), eliminasi musuh (+25 s.d. +75), dan pembukaan tile baru (+1), serta dapat langsung dibelanjakan lewat panel **Upgrade Shop** (*Penetration Shells*, *Extended Scope*, *High-Capacity Magazine*, dan *Scan Drone*).
+7. **Dukungan Dwibahasa (English & Bahasa Indonesia) + Panduan In-Game:**
+   - Seluruh antarmuka, tombol, log pertempuran, dan menu panduan mendukung pergantian bahasa langsung (**English ↔ Bahasa Indonesia**) baik dari Main Menu, Pause Menu, maupun bar atas permainan (`EN/ID`), dilengkapi modal **Panduan Kontrol & Cara Bermain** (`[?]`).
 
 ---
 
@@ -80,35 +86,40 @@ Untuk menguji engine game secara cepat di latar belakang tanpa membuka jendela G
 
 ## 🕹️ Panduan Kontrol & Cara Bermain
 
+> **Tips:** Panduan lengkap 4 tab ini juga dapat dibuka langsung **di dalam game** melalui tombol **`HOW TO PLAY` / `PANDUAN & CARA BERMAIN`** di Main Menu, menu Pause, atau ikon **`[?]`** di pojok kanan atas saat bermain.
+
 | Input / Tombol                | Aksi Permainan         | Keterangan / Fungsi                                                                                                                                                        |
 | :---------------------------- | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Klik Kiri Mouse**     | Seleksi Unit / Tile    | Klik unit kawan (berwarna biru) untuk memilih unit dan membuka panel inspeksi taktis di sebelah kanan.                                                                     |
-| **Tombol `[MOVE]`**   | Perintah Gerak         | Klik tombol `[MOVE]`, lalu klik salah satu tile yang di-highlight kuning pada grid medan perang.                                                                         |
-| **Tombol `[ATTACK]`** | Perintah Serang        | Klik tombol `[ATTACK]`, masukkan koordinat sasaran di kotak input teks (misal: `H8` atau `14, 8`), lalu klik `[CONFIRM]` atau tekan `Enter`.                     |
+| **Klik Kiri Mouse**     | Seleksi / Inspeksi Unit | Klik unit kawan (biru) untuk memilihnya, atau klik unit musuh yang terlihat (merah) untuk mengintip status HP/jangkauan di Unit Inspector. |
+| **Tombol `[MOVE]` / `[GERAK]`** | Perintah Gerak | Klik tombol `[MOVE]`, lalu klik salah satu tile daratan yang di-highlight biru muda pada grid medan perang (tile air biru tidak bisa dilewati). |
+| **Tombol `[ATTACK]` / `[SERANG]`** | Perintah Serang | Klik tombol `[ATTACK]`, ketik koordinat sasaran (misal: `H8` atau `14, 8`) atau klik petak target di peta, lalu klik `[CONFIRM]` atau tekan `Enter`. |
 | **Blind Bombardment**   | Tembakan Buta          | Anda dapat menembakkan artileri/tank ke dalam area kabut hitam (*Fog of War*) untuk menebak posisi lawan sekaligus membuka kabut di area $3 \times 3$ sekitar ledakan. |
-| **Tombol `[CANCEL]`** | Batal Perintah         | Menghapus antrean perintah pada unit yang sedang dipilih.                                                                                                                  |
-| **Tombol `[READY]`**  | Eksekusi Fase Perang   | Mengunci seluruh perintah yang telah disusun dan memulai **War Phase** serentak bersama musuh.                                                                       |
-| **WASD / Tombol Panah** | Geser Kamera (*Pan*) | Menggeser tampilan medan perang grid $24 \times 16$ tile secara bebas.                                                                                                   |
-| **Escape / P**          | Menu Jeda (*Pause*)  | Membuka modal jeda untuk melanjutkan pertandingan, memulai ulang (*restart*), atau kembali ke menu utama.                                                                |
+| **Upgrade Shop (Koin)** | Belanja Peningkatan    | Pilih unit kawan lalu klik `Penetration` (120c), `Scope` (100c), atau `Magazine` (90c), atau isi koordinat dan klik `Scan Drone` (80c) untuk membuka kabut $5 \times 5$. |
+| **Tombol `[CANCEL]` / `[BATAL]`** | Batal Perintah | Menghapus antrean perintah pada unit yang sedang dipilih. |
+| **Tombol `[READY]` / `[SIAP]`** | Eksekusi Fase Perang | Mengunci seluruh perintah yang telah disusun dan memulai **War Phase** serentak bersama musuh (otomatis dieksekusi jika timer 60 detik habis). |
+| **WASD / Tombol Panah** | Geser Kamera (*Pan*) | Menggeser tampilan medan perang grid $24 \times 16$ tile secara bebas (otomatis nonaktif saat mengetik di kotak koordinat). |
+| **Tombol `[EN/ID]`** | Ubah Bahasa | Mengganti bahasa antarmuka permainan antara **English** dan **Bahasa Indonesia** kapan saja. |
+| **Escape / P**          | Menu Jeda (*Pause*)  | Membuka modal jeda (atau menekan `ESC` saat mengetik koordinat untuk keluar dari fokus kotak input). |
 
 ---
 
-## 🎨 Penanganan Aset Visual & Audio (Aset Manual / Sementara)
+## 🎨 Aset Visual & Audio
 
-Game saat ini dirancang menggunakan sistem **aset manual built-in bawaan kode** (*procedural minimalist vector graphics*) agar dapat dimainkan secara utuh dan stabil tanpa dependensi file eksternal yang hilang:
+Game ini menggabungkan grafis taktis bergaya *Paper Grid 2D* dengan aset sprite kustom dan sistem audio terpadu:
 
-- **Visual Saat Ini:** Menggunakan gambar geometri vektor minimalis prosedural dengan pembeda warna taktis (Biru = Kawan, Merah = Lawan, Kuning = Seleksi/Target), palet terrain warna kertas militer, dan mini health bar adaptif.
-- **Rencana Penambahan Aset Manual oleh Tim:**
-  Pemain dan rekan tim nantinya dapat menambahkan aset kustom secara mandiri ke direktori berikut:
-  - `assets/sprites/`: Tempat meletakkan file `.png` (misal: `pistol.png`, `machine_gun.png`, `sniper.png`, `tank.png`, `mortar.png`, `artillery.png`). Engine otomatis mendeteksi dan memuat sprite tersebut jika ada, serta secara halus beralih ke gambar geometri manual jika file belum tersedia.
-  - `assets/audio/`: Tempat meletakkan file `.wav` / `.ogg` / `.mp3` (misal: `shot.wav`, `explosion.wav`, `click.wav`, `bgm.ogg`). Sistem audio dirancang dengan *silent fallback* sehingga tidak akan menimbulkan crash jika audio belum ditambahkan.
-  - `assets/fonts/`: Tempat meletakkan file tipografi `.ttf` kustom.
+- **Aset Sprite Unit (`assets/sprites/`):**
+  - Terpisah ke dalam dua folder tim: [`assets/sprites/player/`](file:///d:/Documents/Kuliahan/Tugas%20Kuliah/SEDANG%20DIKERJAKAN/GAME/Final%20Project/assets/sprites/player) (menghadap kanan ke area musuh) dan [`assets/sprites/enemy/`](file:///d:/Documents/Kuliahan/Tugas%20Kuliah/SEDANG%20DIKERJAKAN/GAME/Final%20Project/assets/sprites/enemy) (menghadap kiri ke area player).
+  - Mendukung format `.png` maupun `.jpeg`/`.jpg` dengan penghapusan otomatis latar belakang putih solid agar menyatu dengan kotak unit dan *health bar* adaptif, serta *fallback* ke ikon vektor geometris jika file sprite tidak ada.
+- **Aset Audio (`assets/audio/`):**
+  - **BGM:** [`assets/audio/military sound bgm.mp3`](file:///d:/Documents/Kuliahan/Tugas%20Kuliah/SEDANG%20DIKERJAKAN/GAME/Final%20Project/assets/audio/military%20sound%20bgm.mp3) diputar penuh secara *looping* sejak game dijalankan hingga game ditutup.
+  - **SFX Serangan Unit:** Efek suara tembakan khusus untuk setiap kelas unit (`pistol shot.mp3`, `mechine gun shot.mp3`, `sniper shot.mp3`, `tank shot.mp3`, `mortir sound.mp3`, dan `altilery shot.mp3`) diputar sekali per unit saat menyerang pada *War Phase*.
+- **Tipografi (`assets/fonts/`):** Mendukung penempatan font kustom `.ttf`/`.otf` dengan *fallback* ke font sistem `Consolas`/`monospace`.
 
 ---
 
 ## 🧪 Eksekusi Pengujian Otomatis (Pytest)
 
-Game ini memiliki 16 pengujian unit otomatis yang mencakup seluruh logika grid, Fog of War, resolusi benturan serentak, formula damage falloff AoE, kepatuhan AI tanpa curang, dan syarat kemenangan/kekalahan:
+Game ini memiliki 30 pengujian unit otomatis yang mencakup logika grid & terrain air, Fog of War, resolusi benturan & *Move > Attack*, audio BGM/SFX, sprite tim & pembersihan tile unit mati, lokalisasi EN/ID & panduan in-game, kepatuhan AI, dan syarat kemenangan/kekalahan:
 
 ```powershell
 .\proyek-gaming\Scripts\python.exe -m pytest tests/
@@ -118,15 +129,19 @@ Contoh output yang diharapkan:
 
 ```text
 ============================= test session starts =============================
-collected 16 items
+collected 30 items
 
-tests\test_battle_resolver.py ...                                        [ 18%]
-tests\test_battlefield.py ....                                           [ 43%]
-tests\test_enemy_ai.py ....                                              [ 68%]
-tests\test_fog_of_war.py ..                                              [ 81%]
-tests\test_rules_and_win_conditions.py ...                               [100%]
+tests\test_audio_manager.py ..                                           [  6%]
+tests\test_battle_resolver.py ...                                        [ 16%]
+tests\test_battlefield.py ....                                           [ 30%]
+tests\test_enemy_ai.py ....                                              [ 43%]
+tests\test_fixes_playtest1.py .......                                    [ 66%]
+tests\test_fog_of_war.py ..                                              [ 73%]
+tests\test_i18n_and_guide.py ..                                          [ 80%]
+tests\test_rules_and_win_conditions.py ...                               [ 90%]
+tests\test_sprites_and_death_tiles.py ...                                [100%]
 
-============================= 16 passed in 0.10s ==============================
+============================= 30 passed in 0.37s ==============================
 ```
 
 ---
@@ -136,10 +151,12 @@ tests\test_rules_and_win_conditions.py ...                               [100%]
 ```text
 video-game/
 ├── main.py                     # Entry point eksekusi game (GUI & --headless)
-├── assets/                     # Aset multimedia (Akan ditambahkan bertahap oleh tim)
-│   ├── audio/                  # Efek suara (SFX) & musik latar (BGM)
+├── assets/                     # Aset multimedia game
+│   ├── audio/                  # BGM (military sound bgm.mp3) & SFX serangan per unit
 │   ├── fonts/                  # Tipografi TrueType (.ttf)
-│   └── sprites/                # Sprite unit & terrain (.png)
+│   └── sprites/                # Sprite unit terpisah per tim
+│       ├── player/             # Sprite unit kawan (.png / .jpeg)
+│       └── enemy/              # Sprite unit musuh (.png)
 ├── docs/                       # Dokumentasi spesifikasi lengkap (SDD & GDD)
 │   ├── concept/                # Brainstorming ide, mekanik, & audio-visual
 │   ├── uts/                    # Dokumen deliverables UTS (Perencanaan Game.docx)
@@ -148,26 +165,15 @@ video-game/
 │   ├── enemy/                  # Spesifikasi AI & tempur lawan (behavior, combat)
 │   └── ui/                     # Spesifikasi antarmuka HUD & Menu
 ├── src/                        # Kode sumber modular game terorganisir per domain
-│   ├── core/                   # Engine 60 FPS, FSM State Manager, Input Handler, Audio Manager
+│   ├── core/                   # Engine 60 FPS, FSM State Manager, Input Handler, Audio Manager, i18n
 │   ├── game/                   # Config terpusat, Grid Battlefield, Fog of War, Battle Resolver simultan
 │   ├── player/                 # Kontroler skuadron & unit kawan
 │   ├── enemy/                  # Rule-Based AI Controller & unit lawan
-│   └── ui/                     # Komponen HUD in-game, input koordinat, Menu, Modal Pause, Game Over
-├── tests/                      # Pengujian unit logic terisolasi via Pytest
+│   └── ui/                     # Komponen HUD in-game, input koordinat, Menu & Panduan 4 Tab, Modal Pause, Game Over
+├── tests/                      # Pengujian unit logic (Pytest) & laporan playtest (.txt / TEST_LOG.md)
 ├── .gitignore                  # Filter pengecualian Git
 ├── AGENTS.md                   # Panduan operasional & aturan virtual environment bagi AI Agent
-├── requirements.txt            # Daftar dependensi Python (pygame, PyYAML, pytest)
+├── requirements.txt            # Daftar dependensi Python (pygame, PyYAML, pytest, python-pptx)
 ├── setup_env.py                # Script otomatis inisialisasi venv 'proyek-gaming'
 └── README.md                   # Dokumentasi utama proyek
 ```
-
----
-
-## 👥 Tim Pengembang & Kolaborasi
-
-- **Role 1 (Project Leader & Engine Architect):** Mengelola arsitektur inti (*Game Loop*, *State Manager*, *Clock Delta Time*), review integrasi *Pull Request*, dan stabilitas repositori.
-- **Role 2 (Gameplay, Mechanics & AI Programmer):** Mengembangkan mekanik unit, perilaku *Rule-Based AI*, deteksi tabrakan grid, dan resolusi pertempuran simultan.
-- **Role 3 (UI/UX Designer, Audio Integrator & QA Tester):** Merancang layout HUD taktis, transisi menu, integrasi aset SFX/BGM, dan eksekusi rencana pengujian (*playtesting*).
-
----
-

@@ -7,6 +7,7 @@ from typing import Tuple, Optional
 import pygame
 
 from src.core.constants import COLOR_TEXT, COLOR_TEXT_DIM, COLOR_ACCENT
+from src.core.i18n import t
 from src.game.battlefield import Battlefield
 from src.ui.font_manager import FontManager
 
@@ -68,7 +69,7 @@ class CoordinateInputBox:
             self.error_message = ""
         else:
             self.parsed_coord = None
-            self.error_message = "Gunakan format H8 atau X,Y (1-24, 1-16)"
+            self.error_message = t("coord_invalid")
 
     def render(self, surface: pygame.Surface) -> None:
         # Border color based on validation state
@@ -86,7 +87,7 @@ class CoordinateInputBox:
         pygame.draw.rect(surface, border_color, self.rect, 2)
 
         # Text display
-        display_str = self.text if self.text else "H8 / X,Y..."
+        display_str = self.text if self.text else t("coord_placeholder")
         text_color = COLOR_TEXT if self.text else COLOR_TEXT_DIM
         FontManager.render_text(
             surface,
@@ -108,7 +109,7 @@ class CoordinateInputBox:
                 color=(240, 80, 80)
             )
         elif self.parsed_coord:
-            coord_str = f"Target: {Battlefield.format_coordinate(self.parsed_coord[0], self.parsed_coord[1])}"
+            coord_str = t("coord_target", coord=Battlefield.format_coordinate(self.parsed_coord[0], self.parsed_coord[1]))
             FontManager.render_text(
                 surface,
                 coord_str,

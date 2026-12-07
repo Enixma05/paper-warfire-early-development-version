@@ -102,3 +102,30 @@ def test_enemy_ai_attacks_visible_target():
     assert len(commands) == 1
     assert commands[0].command_type == CommandType.ATTACK
     assert commands[0].target_coord == (18, 8)
+
+
+def test_enemy_ai_attacks_visible_multitile_footprint_at_edge():
+    bf = Battlefield(cols=24, rows=16, seed=42)
+    for x in range(24):
+        for y in range(16):
+            bf.grid[x][y].terrain_type = bf.grid[x][y].terrain_type.__class__.PLAINS
+    ai_fow = FogOfWarManager(cols=24, rows=16, team=Team.ENEMY)
+    ai = EnemyAIController(bf, ai_fow)
+
+    # Player Tank (2x2) at (12, 8) occupies cols 12..13, rows 8..9
+    # Enemy Pistol (sight=4, attack_range=6) at (17, 8):
+    # Tank top-left (12,8) is at dist 5 (out of Pistol sight 4!),
+    # but Tank edge tile (13,8) is at dist 4 (INSIDE Pistol sight 4 & attack range 6!)
+    player_tank = PlayerUnit("p_tank", UnitType.TANK, 12, 8)
+    enemy_pistol = EnemyUnit("e_pistol", UnitType.PISTOL, 17, 8)
+    assert bf.place_unit(player_tank, 12, 8) is True
+    assert bf.place_unit(enemy_pistol, 17, 8) is True
+
+    ai_fow.update_visibility(bf.units)
+    assert ai_fow.is_visible(12, 8) is False
+    assert ai_fow.is_visible(13, 8) is True
+
+    commands = ai.plan_turn(current_turn=1)
+    assert len(commands) == 1
+    assert commands[0].command_type == CommandType.ATTACK
+    assert commands[0].target_coord == (13, 8)

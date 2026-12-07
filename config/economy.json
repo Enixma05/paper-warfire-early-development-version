@@ -1,0 +1,50 @@
+{
+  "base_turn_income": 50,
+  "recon_tile_reward": 1,
+  "kill_rewards": {
+    "PISTOL": 25,
+    "MACHINE_GUN": 40,
+    "SNIPER": 40,
+    "TANK": 75,
+    "MORTAR": 75,
+    "ARTILLERY": 75
+  },
+  "upgrades": {
+    "penetration": {
+      "name": "Penetration Shells",
+      "cost": 120,
+      "description": "+15% damage to attacks",
+      "damage_boost_pct": 0.15,
+      "range_bonus": 0,
+      "vision_bonus": 0,
+      "aoe_falloff_mitigation": 0.0
+    },
+    "scope": {
+      "name": "Extended Scope",
+      "cost": 100,
+      "description": "+2 attack range, +1 vision range",
+      "damage_boost_pct": 0.0,
+      "range_bonus": 2,
+      "vision_bonus": 1,
+      "aoe_falloff_mitigation": 0.0
+    },
+    "magazine": {
+      "name": "High-Capacity Magazine",
+      "cost": 90,
+      "description": "Reduces AoE edge damage penalty by 20%",
+      "damage_boost_pct": 0.0,
+      "range_bonus": 0,
+      "vision_bonus": 0,
+      "aoe_falloff_mitigation": 0.2
+    },
+    "scan_drone": {
+      "name": "Scan Drone",
+      "cost": 80,
+      "description": "Reveals a 5x5 tile area for 1 turn (Consumable)",
+      "damage_boost_pct": 0.0,
+      "range_bonus": 0,
+      "vision_bonus": 0,
+      "aoe_falloff_mitigation": 0.0
+    }
+  }
+}

@@ -2,9 +2,11 @@
 Designed to be easily modified when design specs/documents are tweaked.
 """
 
+import json
+import os
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import Dict, Tuple
+from typing import Dict, Tuple, Any, Optional
 from src.game.command import Command, CommandType
 
 class UnitType(Enum):
@@ -156,18 +158,25 @@ DEFAULT_TERRAIN_STATS: Dict[TerrainType, TerrainStats] = {
 }
 
 
-@dataclass
-class EconomyConfig:
-    base_turn_income: int = 50
-    kill_rewards: Dict[UnitType, int] = field(default_factory=lambda: {
+_DEFAULT_ECONOMY_DATA: Dict[str, Any] = {
+    "base_turn_income": 50,
+    "recon_tile_reward": 1,
+    "kill_rewards": {
         UnitType.PISTOL: 25,
         UnitType.MACHINE_GUN: 40,
         UnitType.SNIPER: 40,
         UnitType.TANK: 75,
         UnitType.MORTAR: 75,
         UnitType.ARTILLERY: 75,
-    })
-    recon_tile_reward: int = 1  # Coins per newly revealed tile
+    },
+}
+
+
+@dataclass
+class EconomyConfig:
+    base_turn_income: int = field(default_factory=lambda: int(_DEFAULT_ECONOMY_DATA["base_turn_income"]))
+    kill_rewards: Dict[UnitType, int] = field(default_factory=lambda: dict(_DEFAULT_ECONOMY_DATA["kill_rewards"]))
+    recon_tile_reward: int = field(default_factory=lambda: int(_DEFAULT_ECONOMY_DATA["recon_tile_reward"]))  # Coins per newly revealed tile
 
 
 @dataclass
@@ -214,10 +223,144 @@ DEFAULT_UPGRADES: Dict[str, UpgradeItem] = {
 }
 
 
+class Difficulty(Enum):
+    EASY = "easy"
+    NORMAL = "normal"
+    HARD = "hard"
+
+
+@dataclass
+class DifficultyConfig:
+    difficulty: Difficulty
+    planning_time_limit: float
+    kill_reward_multiplier: float
+    starting_coins: int
+
+
+DIFFICULTY_CONFIGS: Dict[Difficulty, DifficultyConfig] = {
+    Difficulty.EASY: DifficultyConfig(
+        difficulty=Difficulty.EASY,
+        planning_time_limit=90.0,
+        kill_reward_multiplier=1.5,
+        starting_coins=120,
+    ),
+    Difficulty.NORMAL: DifficultyConfig(
+        difficulty=Difficulty.NORMAL,
+        planning_time_limit=60.0,
+        kill_reward_multiplier=1.0,
+        starting_coins=100,
+    ),
+    Difficulty.HARD: DifficultyConfig(
+        difficulty=Difficulty.HARD,
+        planning_time_limit=35.0,
+        kill_reward_multiplier=0.6,
+        starting_coins=80,
+    ),
+}
+
+
+_DEFAULT_RULES_DATA: Dict[str, Any] = {
+    "max_turns": 25,
+    "planning_turn_time_limit": 60.0,
+    "contact_damage_on_collision": 10,
+    "aoe_falloff_center_mult": 1.0,
+    "aoe_falloff_surround_mult": 0.5,
+}
+
+
 @dataclass
 class GameRules:
-    max_turns: int = 25
-    planning_turn_time_limit: float = 60.0  # Seconds allowed for planning per turn (BUG-012)
-    contact_damage_on_collision: int = 10
-    aoe_falloff_center_mult: float = 1.0
-    aoe_falloff_surround_mult: float = 0.5
+    max_turns: int = field(default_factory=lambda: int(_DEFAULT_RULES_DATA["max_turns"]))
+    planning_turn_time_limit: float = field(default_factory=lambda: float(_DEFAULT_RULES_DATA["planning_turn_time_limit"]))
+    contact_damage_on_collision: int = field(default_factory=lambda: int(_DEFAULT_RULES_DATA["contact_damage_on_collision"]))
+    aoe_falloff_center_mult: float = field(default_factory=lambda: float(_DEFAULT_RULES_DATA["aoe_falloff_center_mult"]))
+    aoe_falloff_surround_mult: float = field(default_factory=lambda: float(_DEFAULT_RULES_DATA["aoe_falloff_surround_mult"]))
+
+
+def _read_json_safe(path: str) -> Optional[Dict[str, Any]]:
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def load_game_configs(config_dir: str = "config") -> None:
+    """Loads balance overrides from JSON files inside config/ (unit, difficulty, economy, rules)."""
+    # 1. unit.json
+    unit_data = _read_json_safe(os.path.join(config_dir, "unit.json"))
+    if unit_data:
+        for key, vals in unit_data.items():
+            if key in UnitType.__members__ and isinstance(vals, dict):
+                utype = UnitType[key]
+                base = DEFAULT_UNIT_STATS[utype]
+                DEFAULT_UNIT_STATS[utype] = UnitStats(
+                    name=str(vals.get("name", base.name)),
+                    unit_type=utype,
+                    max_hp=int(vals.get("max_hp", base.max_hp)),
+                    move_range=int(vals.get("move_range", base.move_range)),
+                    attack_range=int(vals.get("attack_range", base.attack_range)),
+                    base_damage=int(vals.get("base_damage", base.base_damage)),
+                    aoe_radius=int(vals.get("aoe_radius", base.aoe_radius)),
+                    width=int(vals.get("width", base.width)),
+                    height=int(vals.get("height", base.height)),
+                    sight_range=int(vals.get("sight_range", base.sight_range)),
+                    armor_mitigation=float(vals.get("armor_mitigation", base.armor_mitigation)),
+                    description=str(vals.get("description", base.description)),
+                )
+
+    # 2. difficulty.json
+    diff_data = _read_json_safe(os.path.join(config_dir, "difficulty.json"))
+    if diff_data:
+        for diff in Difficulty:
+            vals = diff_data.get(diff.value)
+            if isinstance(vals, dict):
+                base = DIFFICULTY_CONFIGS[diff]
+                DIFFICULTY_CONFIGS[diff] = DifficultyConfig(
+                    difficulty=diff,
+                    planning_time_limit=float(vals.get("planning_time_limit", base.planning_time_limit)),
+                    kill_reward_multiplier=float(vals.get("kill_reward_multiplier", base.kill_reward_multiplier)),
+                    starting_coins=int(vals.get("starting_coins", base.starting_coins)),
+                )
+
+    # 3. economy.json (rewards + shop upgrades)
+    econ_data = _read_json_safe(os.path.join(config_dir, "economy.json"))
+    if econ_data:
+        if "base_turn_income" in econ_data:
+            _DEFAULT_ECONOMY_DATA["base_turn_income"] = int(econ_data["base_turn_income"])
+        if "recon_tile_reward" in econ_data:
+            _DEFAULT_ECONOMY_DATA["recon_tile_reward"] = int(econ_data["recon_tile_reward"])
+        kr = econ_data.get("kill_rewards")
+        if isinstance(kr, dict):
+            for key, amount in kr.items():
+                if key in UnitType.__members__:
+                    _DEFAULT_ECONOMY_DATA["kill_rewards"][UnitType[key]] = int(amount)
+        upgs = econ_data.get("upgrades")
+        if isinstance(upgs, dict):
+            for uid, vals in upgs.items():
+                if isinstance(vals, dict):
+                    base_u = DEFAULT_UPGRADES.get(uid)
+                    DEFAULT_UPGRADES[uid] = UpgradeItem(
+                        id=uid,
+                        name=str(vals.get("name", base_u.name if base_u else uid)),
+                        cost=int(vals.get("cost", base_u.cost if base_u else 100)),
+                        description=str(vals.get("description", base_u.description if base_u else "")),
+                        damage_boost_pct=float(vals.get("damage_boost_pct", base_u.damage_boost_pct if base_u else 0.0)),
+                        range_bonus=int(vals.get("range_bonus", base_u.range_bonus if base_u else 0)),
+                        vision_bonus=int(vals.get("vision_bonus", base_u.vision_bonus if base_u else 0)),
+                        aoe_falloff_mitigation=float(vals.get("aoe_falloff_mitigation", base_u.aoe_falloff_mitigation if base_u else 0.0)),
+                    )
+
+    # 4. rules.json
+    rules_data = _read_json_safe(os.path.join(config_dir, "rules.json"))
+    if rules_data:
+        for key in ("max_turns", "planning_turn_time_limit", "contact_damage_on_collision", "aoe_falloff_center_mult", "aoe_falloff_surround_mult"):
+            if key in rules_data:
+                _DEFAULT_RULES_DATA[key] = rules_data[key]
+
+
+# Automatically load config/ JSON files on module import
+load_game_configs()

@@ -1,0 +1,17 @@
+{
+  "easy": {
+    "planning_time_limit": 90.0,
+    "kill_reward_multiplier": 1.5,
+    "starting_coins": 120
+  },
+  "normal": {
+    "planning_time_limit": 60.0,
+    "kill_reward_multiplier": 1.0,
+    "starting_coins": 100
+  },
+  "hard": {
+    "planning_time_limit": 35.0,
+    "kill_reward_multiplier": 0.6,
+    "starting_coins": 80
+  }
+}

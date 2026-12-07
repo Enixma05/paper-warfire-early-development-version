@@ -5,7 +5,7 @@ and decoupled rendering pipeline.
 
 import sys
 import pygame
-from typing import Optional
+from typing import Optional, Tuple
 
 from src.core.constants import (
     SCREEN_WIDTH, SCREEN_HEIGHT, TARGET_FPS, WINDOW_TITLE,
@@ -16,51 +16,156 @@ from src.core.constants import (
     GRID_COLS, GRID_ROWS, TILE_SIZE, GRID_OFFSET_X, GRID_OFFSET_Y
 )
 from src.game.config import TerrainType, CommandType
+from src.core.audio_manager import AudioManager
+from src.core.i18n import t
+from src.core.save_manager import SaveManager
 from src.core.state_manager import GameStateManager
 from src.core.input_handler import InputHandler
 from src.ui.font_manager import FontManager, VectorUnitRenderer
 from src.ui.hud import InGameHUD
-from src.ui.menu import MainMenu, PauseModal
+from src.ui.menu import MainMenu, PauseModal, HowToPlayModal
 from src.ui.game_over import GameOverScreen
+
+def compute_aspect_viewport(
+    display_size: Tuple[int, int],
+    logical_size: Tuple[int, int] = (SCREEN_WIDTH, SCREEN_HEIGHT)
+) -> Tuple[int, int, int, int]:
+    """Computes centered (x, y, width, height) inside display_size preserving exact logical aspect ratio."""
+    disp_w, disp_h = max(1, display_size[0]), max(1, display_size[1])
+    log_w, log_h = max(1, logical_size[0]), max(1, logical_size[1])
+
+    scale = min(disp_w / log_w, disp_h / log_h)
+    vp_w = max(1, int(round(log_w * scale)))
+    vp_h = max(1, int(round(log_h * scale)))
+    vp_x = (disp_w - vp_w) // 2
+    vp_y = (disp_h - vp_h) // 2
+    return (vp_x, vp_y, vp_w, vp_h)
+
+
+def window_to_canvas_pos(
+    pos: Tuple[int, int],
+    display_size: Tuple[int, int],
+    logical_size: Tuple[int, int] = (SCREEN_WIDTH, SCREEN_HEIGHT)
+) -> Tuple[int, int]:
+    """Maps physical window/fullscreen mouse pixel coordinates back to logical 1280x720 canvas coords."""
+    vp_x, vp_y, vp_w, vp_h = compute_aspect_viewport(display_size, logical_size)
+    log_w, log_h = logical_size
+    rel_x = pos[0] - vp_x
+    rel_y = pos[1] - vp_y
+    cx = int(rel_x * log_w / max(1, vp_w))
+    cy = int(rel_y * log_h / max(1, vp_h))
+    return (cx, cy)
+
 
 class GameEngine:
     def __init__(self, headless: bool = False):
         self.headless = headless
+        self.is_fullscreen = False
         pygame.init()
         pygame.font.init()
 
+        # Always render to crisp logical 1280x720 canvas so visuals never stretch
+        self.screen = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
         if not self.headless:
-            self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+            self.display_surface: Optional[pygame.Surface] = pygame.display.set_mode(
+                (SCREEN_WIDTH, SCREEN_HEIGHT),
+                pygame.RESIZABLE
+            )
             pygame.display.set_caption(WINDOW_TITLE)
         else:
-            self.screen = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+            self.display_surface = None
 
         self.clock = pygame.time.Clock()
         self.running = True
 
         self.state_mgr = GameStateManager()
         self.input_handler = InputHandler()
+        self.audio = AudioManager() if not self.headless else None
         self.hud: Optional[InGameHUD] = None
         self.floating_texts: list = []  # Floating damage text feedback (BUG-006)
         self._last_processed_war_result = None
 
+        if self.audio:
+            self.audio.play_bgm("military sound bgm", loop=True, volume=0.45)
+
         # Modals & Screens
         self.main_menu = MainMenu(
             on_start=self.start_game,
-            on_quit=self.quit_game
+            on_quit=self.quit_game,
+            on_load=self.load_game,
+            on_cycle_difficulty=self.state_mgr.cycle_difficulty,
+            get_difficulty=lambda: self.state_mgr.difficulty,
+            has_save=SaveManager.has_save,
+            on_toggle_fullscreen=self.toggle_fullscreen,
+            is_fullscreen=lambda: self.is_fullscreen,
         )
         self.pause_modal = PauseModal(
             on_resume=self.resume_game,
             on_restart=self.restart_game,
-            on_menu=self.return_to_menu
+            on_menu=self.return_to_menu,
+            on_save=self.save_game,
+            on_load=self.load_game,
         )
         self.game_over_screen: Optional[GameOverScreen] = None
+        self.show_in_game_help = False
+        self.in_game_help_modal = HowToPlayModal(on_close=self.toggle_in_game_help)
+
+    def toggle_fullscreen(self) -> None:
+        if self.is_fullscreen:
+            self.exit_fullscreen()
+        else:
+            self.is_fullscreen = True
+            if not self.headless:
+                self.display_surface = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+
+    def exit_fullscreen(self) -> None:
+        if not self.is_fullscreen:
+            return
+        self.is_fullscreen = False
+        if not self.headless:
+            self.display_surface = pygame.display.set_mode(
+                (SCREEN_WIDTH, SCREEN_HEIGHT),
+                pygame.RESIZABLE
+            )
+
+    def toggle_in_game_help(self) -> None:
+        self.show_in_game_help = not self.show_in_game_help
 
     def start_game(self) -> None:
         self.state_mgr.start_new_match()
+        self.show_in_game_help = False
+        self.floating_texts = []
         if self.state_mgr.session:
-            self.hud = InGameHUD(self.state_mgr.session)
+            self.hud = InGameHUD(
+                self.state_mgr.session,
+                on_toggle_help=self.toggle_in_game_help,
+                on_toggle_fullscreen=self.toggle_fullscreen,
+                is_fullscreen=lambda: self.is_fullscreen,
+            )
         self.input_handler.reset_camera()
+
+    def save_game(self) -> bool:
+        if not self.state_mgr.session:
+            return False
+        return SaveManager.save_match(self.state_mgr.session)
+
+    def load_game(self) -> bool:
+        loaded = SaveManager.load_match()
+        if not loaded:
+            return False
+        self.state_mgr.session = loaded
+        self.state_mgr.difficulty = loaded.difficulty
+        self.state_mgr.state = GameState.PLAYING
+        self.show_in_game_help = False
+        self.floating_texts = []
+        self.hud = InGameHUD(
+            loaded,
+            on_toggle_help=self.toggle_in_game_help,
+            on_toggle_fullscreen=self.toggle_fullscreen,
+            is_fullscreen=lambda: self.is_fullscreen,
+        )
+        self.input_handler.reset_camera()
+        return True
 
     def resume_game(self) -> None:
         self.state_mgr.state = GameState.PLAYING
@@ -75,6 +180,8 @@ class GameEngine:
 
     def quit_game(self) -> None:
         self.running = False
+        if self.audio:
+            self.audio.stop_bgm()
         pygame.quit()
         sys.exit()
 
@@ -101,17 +208,45 @@ class GameEngine:
             "offset_y": 0.0
         })
 
+    def _remap_event(self, event: pygame.event.Event) -> pygame.event.Event:
+        """Maps physical display mouse coordinates onto logical 1280x720 canvas coordinates."""
+        if (
+            not self.headless
+            and self.display_surface is not None
+            and event.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP)
+            and hasattr(event, "pos")
+        ):
+            mapped_pos = window_to_canvas_pos(event.pos, self.display_surface.get_size())
+            attrs = dict(event.dict)
+            attrs["pos"] = mapped_pos
+            return pygame.event.Event(event.type, attrs)
+        return event
+
     def _process_events(self) -> None:
         events = pygame.event.get()
-        for event in events:
+        for raw_event in events:
+            event = self._remap_event(raw_event)
             if event.type == pygame.QUIT:
                 self.quit_game()
+
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_F11:
+                    self.toggle_fullscreen()
+                    continue
+                if event.key == pygame.K_ESCAPE and self.is_fullscreen:
+                    self.exit_fullscreen()
+                    continue
 
             curr_state = self.state_mgr.state
             if curr_state == GameState.MENU:
                 self.main_menu.handle_event(event)
 
             elif curr_state == GameState.PLAYING:
+                # If In-Game Controls & How-To-Play Modal is open, route events exclusively to it
+                if self.show_in_game_help:
+                    self.in_game_help_modal.handle_event(event)
+                    continue
+
                 # Check if typing in coordinate box (BUG-002: prevent hotkey collision)
                 coord_active = bool(self.hud and self.hud.coord_input.is_active)
 
@@ -124,6 +259,13 @@ class GameEngine:
                         else:
                             self.state_mgr.state = GameState.PAUSE
                             return
+                    elif (
+                        self.state_mgr.session
+                        and self.state_mgr.session.turn_substate == TurnSubState.WAR_EXECUTION
+                        and event.key in (pygame.K_SPACE, pygame.K_RETURN)
+                    ):
+                        self.state_mgr.session.skip_war_phase()
+                        return
 
                 # Pass to HUD
                 if self.hud:
@@ -162,22 +304,24 @@ class GameEngine:
 
         ctrl = sess.player_ctrl
 
-        # If currently in MOVE mode and a unit is selected, try assigning move to clicked tile
-        if self.hud.current_action_mode == CommandType.MOVE and ctrl.selected_unit:
-            success, msg = ctrl.assign_move_command((gx, gy))
-            self.hud.status_feedback = msg
-            if success:
-                self.hud.current_action_mode = None
-                self.hud.coord_input.clear()
-            return
+        # Only assign MOVE / ATTACK commands during PLANNING phase
+        if sess.turn_substate == TurnSubState.PLANNING:
+            # If currently in MOVE mode and a unit is selected, try assigning move to clicked tile
+            if self.hud.current_action_mode == CommandType.MOVE and ctrl.selected_unit:
+                success, msg = ctrl.assign_move_command((gx, gy))
+                self.hud.status_feedback = msg
+                if success:
+                    self.hud.current_action_mode = None
+                    self.hud.coord_input.clear()
+                return
 
-        # If currently in ATTACK mode and a friendly unit is selected, clicking any tile sets target coord
-        # without deselecting the friendly unit (fixes bug where clicking visible enemy deselected attacker)
-        if self.hud.current_action_mode == CommandType.ATTACK and ctrl.selected_unit:
-            self.hud.coord_input.set_coordinate((gx, gy))
-            coord_label = sess.battlefield.format_coordinate(gx, gy)
-            self.hud.status_feedback = f"Target set to {coord_label}. Click CONFIRM to attack."
-            return
+            # If currently in ATTACK mode and a friendly unit is selected, clicking any tile sets target coord
+            # without deselecting the friendly unit (fixes bug where clicking visible enemy deselected attacker)
+            if self.hud.current_action_mode == CommandType.ATTACK and ctrl.selected_unit:
+                self.hud.coord_input.set_coordinate((gx, gy))
+                coord_label = sess.battlefield.format_coordinate(gx, gy)
+                self.hud.status_feedback = t("fb_target_set", coord=coord_label)
+                return
 
         # Check unit at clicked position
         clicked_unit = sess.battlefield.get_unit_at(gx, gy)
@@ -187,11 +331,11 @@ class GameEngine:
                 self.hud.inspected_enemy = None
                 ctrl.select_unit_at(gx, gy)
                 self.hud.coord_input.clear()
-                self.hud.status_feedback = f"Selected {clicked_unit.unit_type.value} [{clicked_unit.unit_id}]."
+                self.hud.status_feedback = t("fb_selected_unit", utype=clicked_unit.unit_type.value, uid=clicked_unit.unit_id)
             elif clicked_unit.team == Team.ENEMY and sess.player_fow.is_visible(clicked_unit.x, clicked_unit.y):
                 # Visible enemy tapped! Display hostile stats in Inspector without breaking selected attacker
                 self.hud.inspected_enemy = clicked_unit
-                self.hud.status_feedback = f"Inspecting [Enemy] {clicked_unit.unit_type.value}."
+                self.hud.status_feedback = t("fb_inspect_enemy", utype=clicked_unit.unit_type.value)
                 self.hud.coord_input.set_coordinate((gx, gy))
             else:
                 self.hud.inspected_enemy = None
@@ -201,6 +345,9 @@ class GameEngine:
             self.hud.coord_input.set_coordinate((gx, gy))
 
     def _update(self, dt: float) -> None:
+        if self.state_mgr.state == GameState.PLAYING and self.show_in_game_help:
+            return
+
         self.state_mgr.update(dt)
 
         if self.state_mgr.state == GameState.PLAYING:
@@ -208,23 +355,35 @@ class GameEngine:
             coord_active = bool(self.hud and self.hud.coord_input.is_active)
             self.input_handler.update_camera(dt, disable_wasd=coord_active)
 
-            # Spawn floating damage feedback when war phase resolves (BUG-006)
+            # Process per-step War Execution audio & floating damage feedback
             sess = self.state_mgr.session
             if sess:
                 if sess.player_ctrl.selected_unit and not sess.player_ctrl.selected_unit.is_alive:
                     sess.player_ctrl.deselect()
                 if self.hud and self.hud.inspected_enemy and not self.hud.inspected_enemy.is_alive:
                     self.hud.inspected_enemy = None
-            if sess and sess.war_result and sess.war_result != self._last_processed_war_result:
-                self._last_processed_war_result = sess.war_result
-                for ce in sess.war_result.combat_events:
-                    if ce.damage_dealt > 0 and ce.victim:
-                        self.spawn_floating_text(ce.victim.x, ce.victim.y, f"-{ce.damage_dealt} DMG", (255, 75, 75))
-                    elif not ce.victim:
-                        self.spawn_floating_text(ce.target_coord[0], ce.target_coord[1], "MISS", (180, 185, 195))
-                for me in sess.war_result.move_events:
-                    if not me.success and me.clashed_with:
-                        self.spawn_floating_text(me.to_coord[0], me.to_coord[1], "CLASH!", (240, 190, 60))
+
+                if sess.last_step_events:
+                    for step_res, play_sfx in sess.last_step_events:
+                        fired_attackers = set()
+                        for ce in step_res.combat_events:
+                            if play_sfx and self.audio and ce.attacker.unit_id not in fired_attackers:
+                                fired_attackers.add(ce.attacker.unit_id)
+                                self.audio.play_unit_attack_sfx(ce.attacker.unit_type)
+                            if ce.damage_dealt > 0 and ce.victim:
+                                self.spawn_floating_text(ce.victim.x, ce.victim.y, t("float_dmg", dmg=ce.damage_dealt), (255, 75, 75))
+                            elif not ce.victim:
+                                self.spawn_floating_text(ce.target_coord[0], ce.target_coord[1], t("float_miss"), (180, 185, 195))
+                        for me in step_res.move_events:
+                            if not me.success and me.clashed_with:
+                                self.spawn_floating_text(me.to_coord[0], me.to_coord[1], t("float_clash"), (240, 190, 60))
+                    sess.last_step_events.clear()
+
+                # Ensure Victory/Defeat transitions trigger promptly even right after Skip
+                if sess.turn_substate == TurnSubState.SUMMARY:
+                    end_state = sess.check_match_end()
+                    if end_state:
+                        self.state_mgr.state = end_state
 
             # Update floating texts
             for ft in self.floating_texts:
@@ -255,12 +414,26 @@ class GameEngine:
                 if self.hud:
                     self.hud.render(self.screen)
 
+            if curr_state == GameState.PLAYING and self.show_in_game_help:
+                self.in_game_help_modal.render(self.screen)
+
             if curr_state == GameState.PAUSE:
                 self.pause_modal.render(self.screen)
 
         elif curr_state in (GameState.VICTORY, GameState.DEFEAT):
             if self.game_over_screen:
                 self.game_over_screen.render(self.screen)
+
+        # Present virtual 1280x720 canvas to display window preserving aspect ratio (no stretch)
+        if not self.headless and self.display_surface is not None:
+            disp_size = self.display_surface.get_size()
+            vp_x, vp_y, vp_w, vp_h = compute_aspect_viewport(disp_size)
+            if (vp_x, vp_y, vp_w, vp_h) == (0, 0, SCREEN_WIDTH, SCREEN_HEIGHT):
+                self.display_surface.blit(self.screen, (0, 0))
+            else:
+                self.display_surface.fill((10, 12, 16))
+                scaled = pygame.transform.smoothscale(self.screen, (vp_w, vp_h))
+                self.display_surface.blit(scaled, (vp_x, vp_y))
 
     def _render_battlefield(self) -> None:
         sess = self.state_mgr.session
@@ -354,7 +527,11 @@ class GameEngine:
                 continue
 
             sx, sy = self.input_handler.grid_to_screen(unit.x, unit.y)
-            is_sel = (unit == ctrl.selected_unit or (self.hud and unit == self.hud.inspected_enemy))
+            is_sel = (
+                unit == ctrl.selected_unit
+                or unit == sess.current_acting_unit
+                or (self.hud and unit == self.hud.inspected_enemy)
+            )
             VectorUnitRenderer.draw_unit(self.screen, unit, sx, sy, is_selected=is_sel)
 
         # 6. Target Reticle & AoE 3x3 Visualizer (BUG-005)
@@ -386,7 +563,7 @@ class GameEngine:
             if ctrl.selected_unit and self.hud.current_action_mode == CommandType.ATTACK:
                 dist = max(abs(ctrl.selected_unit.x - tx), abs(ctrl.selected_unit.y - ty))
                 in_range = dist <= ctrl.selected_unit.get_effective_attack_range()
-                stat_text = "[IN RANGE]" if in_range else "[OUT OF RANGE]"
+                stat_text = t("tag_in_range") if in_range else t("tag_out_range")
                 stat_col = (80, 220, 100) if in_range else (250, 70, 70)
                 FontManager.render_text(self.screen, stat_text, tsx + TILE_SIZE // 2, tsy - 12, size=11, color=stat_col, center=True)
 

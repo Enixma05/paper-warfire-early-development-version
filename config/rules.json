@@ -1,0 +1,7 @@
+{
+  "max_turns": 25,
+  "planning_turn_time_limit": 60.0,
+  "contact_damage_on_collision": 10,
+  "aoe_falloff_center_mult": 1.0,
+  "aoe_falloff_surround_mult": 0.5
+}

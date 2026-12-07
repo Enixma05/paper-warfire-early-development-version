@@ -3,6 +3,7 @@ Handles 24x16 tile matrix, procedural terrain generation, coordinate parsing,
 and BFS reachable tiles pathfinding.
 """
 
+import heapq
 import random
 from typing import List, Tuple, Optional, Dict, Set
 from collections import deque
@@ -172,6 +173,70 @@ class Battlefield:
                         queue.append(((nx, ny), new_cost))
 
         return list(reachable.keys())
+
+    def find_path_astar(self, unit: BaseUnit, goal: Tuple[int, int]) -> List[Tuple[int, int]]:
+        """
+        Finds the shortest grid path from unit's current position to goal using A* (g + Manhattan h),
+        routing around impassable Water obstacles and occupied tiles.
+        Returns ordered path [start, ..., goal], or [] if no path exists.
+        """
+        if not unit.is_alive or not self.is_valid_coord(goal[0], goal[1]):
+            return []
+
+        start = (unit.x, unit.y)
+        if start == goal:
+            return [start]
+
+        def heuristic(a: Tuple[int, int], b: Tuple[int, int]) -> float:
+            return float(abs(a[0] - b[0]) + abs(a[1] - b[1]))
+
+        open_heap: List[Tuple[float, float, Tuple[int, int]]] = [(heuristic(start, goal), 0.0, start)]
+        came_from: Dict[Tuple[int, int], Tuple[int, int]] = {}
+        g_score: Dict[Tuple[int, int], float] = {start: 0.0}
+        closed: Set[Tuple[int, int]] = set()
+
+        while open_heap:
+            _, curr_g, curr = heapq.heappop(open_heap)
+            if curr in closed:
+                continue
+            if curr == goal:
+                path = [curr]
+                while curr in came_from:
+                    curr = came_from[curr]
+                    path.append(curr)
+                path.reverse()
+                return path
+
+            closed.add(curr)
+
+            for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+                nx, ny = curr[0] + dx, curr[1] + dy
+                nxt = (nx, ny)
+                if nxt in closed or not self.is_valid_coord(nx, ny):
+                    continue
+
+                # Check footprint passability; allow final goal tile if only occupied by an opposing unit
+                if nxt == goal:
+                    goal_passable = all(
+                        self.get_tile(nx + fx, ny + fy) is not None
+                        and self.get_tile(nx + fx, ny + fy).stats.is_passable
+                        for fx in range(unit.width)
+                        for fy in range(unit.height)
+                    )
+                    if not goal_passable:
+                        continue
+                elif not self.can_unit_occupy(unit, nx, ny):
+                    continue
+
+                step_cost = self.grid[nx][ny].stats.move_cost
+                tentative_g = curr_g + step_cost
+                if nxt not in g_score or tentative_g < g_score[nxt]:
+                    came_from[nxt] = curr
+                    g_score[nxt] = tentative_g
+                    f_score = tentative_g + heuristic(nxt, goal)
+                    heapq.heappush(open_heap, (f_score, tentative_g, nxt))
+
+        return []
 
     @staticmethod
     def parse_coordinate(input_str: str) -> Optional[Tuple[int, int]]:

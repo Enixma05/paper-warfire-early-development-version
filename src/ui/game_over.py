@@ -9,6 +9,7 @@ from src.core.constants import (
     SCREEN_WIDTH, SCREEN_HEIGHT, COLOR_BG, COLOR_TEXT, COLOR_TEXT_DIM,
     COLOR_ACCENT, COLOR_ENEMY, COLOR_PANEL_BG, COLOR_PANEL_BORDER, Team
 )
+from src.core.i18n import t
 from src.core.state_manager import MatchSession
 from src.ui.font_manager import FontManager
 from src.ui.hud import Button
@@ -25,9 +26,9 @@ class GameOverScreen:
         cy = 480
 
         btn_color = (40, 110, 60) if is_victory else (100, 80, 40)
-        btn_text = "MAIN LAGI (REMATCH)" if is_victory else "COBA LAGI (RETRY)"
+        btn_text = t("go_rematch") if is_victory else t("go_retry")
         self.btn_rematch = Button(pygame.Rect(cx - 120, cy, btn_w, btn_h), btn_text, self.on_rematch, color=btn_color)
-        self.btn_menu = Button(pygame.Rect(cx + 120, cy, btn_w, btn_h), "KEMBALI KE MENU", self.on_menu, color=(70, 75, 85))
+        self.btn_menu = Button(pygame.Rect(cx + 120, cy, btn_w, btn_h), t("go_menu"), self.on_menu, color=(70, 75, 85))
 
     def handle_event(self, event: pygame.event.Event) -> None:
         self.btn_rematch.handle_event(event)
@@ -44,12 +45,12 @@ class GameOverScreen:
 
         # Main Title Banner
         if self.is_victory:
-            title = "★ KEMENANGAN TELAK! ★"
-            subtitle = "Seluruh Kekuatan Lawan Telah Dieliminasi"
+            title = t("go_victory_title")
+            subtitle = t("go_victory_sub")
             banner_col = (80, 210, 120)
         else:
-            title = "✖ PASUKAN ANDA KALAH ✖"
-            subtitle = "Pertahanan Markas Tembus dan Pasukan Telah Gugur"
+            title = t("go_defeat_title")
+            subtitle = t("go_defeat_sub")
             banner_col = COLOR_ENEMY
 
         FontManager.render_text(surface, title, SCREEN_WIDTH // 2, 140, size=36, color=banner_col, center=True)
@@ -62,31 +63,31 @@ class GameOverScreen:
         pygame.draw.rect(surface, COLOR_PANEL_BG, (box_x, box_y, box_w, box_h), border_radius=6)
         pygame.draw.rect(surface, COLOR_PANEL_BORDER, (box_x, box_y, box_w, box_h), 2, border_radius=6)
 
-        FontManager.render_text(surface, "LAPORAN PERTEMPURAN", SCREEN_WIDTH // 2, box_y + 20, size=18, color=COLOR_ACCENT, center=True)
+        FontManager.render_text(surface, t("go_report"), SCREEN_WIDTH // 2, box_y + 20, size=18, color=COLOR_ACCENT, center=True)
 
         if self.session:
             turns = self.session.current_turn
             survivors = len([u for u in self.session.battlefield.units if u.team == Team.PLAYER and u.is_alive])
-            dead_enemies = len([u for u in self.session.war_result.destroyed_units if u.team == Team.ENEMY]) if self.session.war_result else 0
             fow_pct = int(self.session.player_fow.get_explored_ratio() * 100)
             coins = self.session.player_ctrl.coins
 
             stats = [
-                f"• Jumlah Giliran Bertempur : {turns} Giliran",
-                f"• Pasukan Kawan Bertahan   : {survivors} Unit",
-                f"• Area Medan Terungkap (FoW) : {fow_pct}%",
-                f"• Total Saldo Koin Sisa     : {coins} Koin",
+                t("go_stat_turns", turns=turns),
+                t("go_stat_survivors", survivors=survivors),
+                t("go_stat_fow", fow=fow_pct),
+                t("go_stat_coins", coins=coins),
             ]
             for i, line in enumerate(stats):
                 FontManager.render_text(surface, line, box_x + 35, box_y + 60 + i * 28, size=14, color=COLOR_TEXT)
         else:
-            FontManager.render_text(surface, "Data sesi pertempuran tidak tersedia.", SCREEN_WIDTH // 2, box_y + 80, size=14, color=COLOR_TEXT_DIM, center=True)
+            FontManager.render_text(surface, t("go_no_data"), SCREEN_WIDTH // 2, box_y + 80, size=14, color=COLOR_TEXT_DIM, center=True)
 
         # Tactical Tip on Defeat
         if not self.is_victory:
-            tip = "Tips: Majukan Tank untuk menyerap damage dan intai artileri musuh dengan infanteri!"
-            FontManager.render_text(surface, tip, SCREEN_WIDTH // 2, 445, size=13, color=(240, 190, 80), center=True)
+            FontManager.render_text(surface, t("go_tip"), SCREEN_WIDTH // 2, 445, size=13, color=(240, 190, 80), center=True)
 
+        self.btn_rematch.text = t("go_rematch") if self.is_victory else t("go_retry")
+        self.btn_menu.text = t("go_menu")
         self.btn_rematch.render(surface)
         self.btn_menu.render(surface)
 
